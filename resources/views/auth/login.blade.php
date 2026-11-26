@@ -23,6 +23,8 @@
         </x-ui.alert>
     @endif
 
+    <x-auth.session-guard action="masuk" />
+
     <form method="POST" action="{{ route('login.store') }}" class="mt-7 space-y-5" novalidate>
         @csrf
         <x-ui.field label="Email" for="email" :error="$credentialError ? '' : null" :name="$credentialError ? null : 'email'">
