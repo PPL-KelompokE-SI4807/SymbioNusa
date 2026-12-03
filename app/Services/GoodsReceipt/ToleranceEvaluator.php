@@ -278,7 +278,7 @@ class ToleranceEvaluator
                     ->update(['status' => DisputeStatus::DITARIK->value]);
 
                 // TODO(SYM-16): panggil ImpactCalculator setelah PBI-03 tersedia di staging.
-            } elseif ($order->status === OrderStatus::SENGKETA && $eval['status_toleransi'] === ToleranceStatus::DI_LUAR) {
+            } elseif ($order->status === OrderStatus::SENGKETA) {
                 Dispute::query()
                     ->where('purchase_orders_id_purchase_order', $order->id_purchase_order)
                     ->where('status', DisputeStatus::DIBUKA->value)

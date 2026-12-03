@@ -38,5 +38,6 @@ ai-instructions/
 orca-context/
 *agent-instructions*
 
-
+# Local file
+symbionusa_db
 
