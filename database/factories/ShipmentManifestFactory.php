@@ -37,4 +37,12 @@ class ShipmentManifestFactory extends Factory
             'no_manifes' => 'MNF-'.now()->format('Ym').'-'.fake()->unique()->numerify('9###'),
         ]);
     }
+
+    public function tiba(): static
+    {
+        return $this->state(fn () => [
+            'status' => ShipmentStatus::TIBA,
+            'no_manifes' => 'MNF-'.now()->format('Ym').'-'.fake()->unique()->numerify('9###'),
+        ]);
+    }
 }

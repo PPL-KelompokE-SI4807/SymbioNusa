@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\DisputeStatus;
+use App\Enums\DisputeType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,13 +12,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Kolom sesuai DDL tabel `disputes`.
  *
  * @property int $id_dispute
- * @property string $jenis
+ * @property DisputeType $jenis
  * @property string|null $deskripsi
  * @property string|null $bukti_url
- * @property string $status
+ * @property DisputeStatus $status
  * @property string|null $putusan
  * @property int $purchase_orders_id_purchase_order
  * @property int $companies_id_company
+ * @property-read PurchaseOrder $purchaseOrder
+ * @property-read Company $company
  */
 class Dispute extends Model
 {
@@ -38,6 +42,16 @@ class Dispute extends Model
         'purchase_orders_id_purchase_order',
         'companies_id_company',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'jenis' => DisputeType::class,
+            'status' => DisputeStatus::class,
+            'purchase_orders_id_purchase_order' => 'integer',
+            'companies_id_company' => 'integer',
+        ];
+    }
 
     public function purchaseOrder(): BelongsTo
     {
