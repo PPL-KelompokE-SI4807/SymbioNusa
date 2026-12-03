@@ -63,6 +63,15 @@ final class StatusMap
             'TIBA' => ['Tiba', 'success'],
             'DIBATALKAN' => ['Dibatalkan', 'neutral'],
         ],
+        'goods_receipts.status_toleransi' => [
+            'DALAM' => ['Dalam toleransi', 'success'],
+            'DI_LUAR' => ['Di luar toleransi', 'danger'],
+        ],
+        'goods_receipts.status_penyesuaian' => [
+            'TIDAK_ADA' => ['Tanpa penyesuaian', 'neutral'],
+            'MENUNGGU' => ['Menunggu Penyesuaian', 'warning'],
+            'SELESAI' => ['Penyesuaian Selesai', 'success'],
+        ],
         'invoices.status' => [
             'TERBIT' => ['Menunggu Pembayaran', 'warning'],
             'DIBAYAR' => ['Dibayar', 'success'],
