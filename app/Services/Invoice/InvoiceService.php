@@ -4,6 +4,7 @@ namespace App\Services\Invoice;
 
 use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentVerificationStatus;
 use App\Models\Invoice;
 use App\Models\PurchaseOrder;
 use App\Models\User;
@@ -81,6 +82,54 @@ class InvoiceService
         throw ValidationException::withMessages([
             'purchase_orders_id_purchase_order' => 'Nomor invoice sedang digunakan. Silakan coba lagi.',
         ]);
+    }
+
+    public function void(Invoice $invoice, User $seller, string $reason): Invoice
+    {
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw ValidationException::withMessages(['alasan' => 'Alasan void wajib diisi.']);
+        }
+
+        return DB::transaction(function () use ($invoice, $seller, $reason): Invoice {
+            $lockedInvoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->getKey());
+            Gate::forUser($seller)->authorize('void', $lockedInvoice);
+
+            if ($lockedInvoice->invoiceStatus() !== InvoiceStatus::TERBIT) {
+                throw ValidationException::withMessages(['invoice' => 'Hanya invoice belum dibayar yang dapat di-void.']);
+            }
+
+            $blockingPayment = $lockedInvoice->payments()
+                ->whereIn('status_verifikasi', [
+                    PaymentVerificationStatus::MENUNGGU->value,
+                    PaymentVerificationStatus::VALID->value,
+                ])
+                ->lockForUpdate()
+                ->first(['id_payment']);
+
+            if ($blockingPayment !== null) {
+                throw ValidationException::withMessages(['invoice' => 'Invoice memiliki bukti pembayaran yang menunggu verifikasi atau sudah valid.']);
+            }
+
+            $lockedInvoice->status = InvoiceStatus::VOID->value;
+            $lockedInvoice->save();
+
+            DB::table('audit_logs')->insert([
+                'waktu' => now(),
+                'users_id_user' => $seller->id_user,
+                'aksi' => 'invoice.void',
+                'auditable_type' => 'invoices',
+                'auditable_id' => $lockedInvoice->id_invoice,
+                'nilai_lama' => json_encode(['status' => InvoiceStatus::TERBIT->value], JSON_THROW_ON_ERROR),
+                'nilai_baru' => json_encode([
+                    'status' => InvoiceStatus::VOID->value,
+                    'alasan' => $reason,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            return $lockedInvoice;
+        }, attempts: 3);
     }
 
     private function notifyBuyer(PurchaseOrder $po, Invoice $invoice): void
