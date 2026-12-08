@@ -13,9 +13,12 @@ use App\Models\RfqContract;
 use App\Models\RfqOffer;
 use App\Models\User;
 use App\Services\OrderStateMachine;
+use App\Services\Po\PoService;
 use App\Support\Format;
 use DomainException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -564,5 +567,79 @@ class PurchaseOrderTest extends TestCase
 
         $po->refresh();
         $this->assertEquals(OrderStatus::DIKONFIRMASI, $po->status);
+    }
+
+    #[DataProvider('sellerResponseCases')]
+    public function test_tenggat_48_jam_berlaku_pada_aksi_seller(string $action, int $hours, OrderStatus $expectedStatus): void
+    {
+        $po = $this->sendPurchaseOrder();
+        $historyBefore = $po->statusHistory()->count();
+        $stockBefore = (float) $this->listing->stok_kg;
+        $this->travel($hours)->hours();
+
+        $response = $this->actingAs($this->seller)->post(route('po.'.$action, $po), [
+            'alasan_penolakan' => 'Material tidak tersedia.',
+        ]);
+
+        if ($hours > 48) {
+            $response->assertSessionHasErrors('status');
+            $this->get(route('po.show', $po))
+                ->assertOk()
+                ->assertSee('Seller tidak dapat mengonfirmasi atau menolak PO ini.')
+                ->assertDontSee(route('po.confirm', $po))
+                ->assertDontSee(route('po.reject', $po));
+        } else {
+            $response->assertRedirect(route('po.show', $po));
+        }
+
+        $this->assertSame($expectedStatus, $po->refresh()->status);
+        $this->assertSame($stockBefore - ($expectedStatus === OrderStatus::DIKONFIRMASI ? 2000.0 : 0.0), (float) $this->listing->refresh()->stok_kg);
+        $this->assertSame($historyBefore + ($hours > 48 ? 0 : 1), $po->statusHistory()->count());
+    }
+
+    public static function sellerResponseCases(): array
+    {
+        return [
+            'konfirmasi sebelum tenggat' => ['confirm', 47, OrderStatus::DIKONFIRMASI],
+            'tolak sebelum tenggat' => ['reject', 47, OrderStatus::DITOLAK],
+            'konfirmasi lewat tenggat' => ['confirm', 49, OrderStatus::MENUNGGU_KONFIRMASI],
+            'tolak lewat tenggat' => ['reject', 49, OrderStatus::MENUNGGU_KONFIRMASI],
+        ];
+    }
+
+    public function test_konfirmasi_dengan_salinan_lama_tidak_menghidupkan_kembali_po(): void
+    {
+        $stalePo = $this->sendPurchaseOrder();
+        $currentPo = $stalePo->fresh();
+        $poService = app(PoService::class);
+        $stockBefore = (float) $this->listing->stok_kg;
+
+        $confirmedPo = $poService->confirmPo($currentPo, $this->seller);
+        $this->assertSame($stockBefore - 2000.0, (float) $this->listing->refresh()->stok_kg);
+        $poService->cancelPo($confirmedPo, $this->buyer);
+        $this->assertSame(OrderStatus::MENUNGGU_KONFIRMASI, $stalePo->status);
+        $historyBefore = $stalePo->statusHistory()->count();
+
+        try {
+            $poService->confirmPo($stalePo, $this->seller);
+            $this->fail('Konfirmasi terhadap PO yang sudah dibatalkan harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
+        }
+
+        $this->assertSame(OrderStatus::DIBATALKAN, $stalePo->refresh()->status);
+        $this->assertSame($stockBefore, (float) $this->listing->refresh()->stok_kg);
+        $this->assertSame($historyBefore, $stalePo->statusHistory()->count());
+        $this->assertSame(1, $stalePo->statusHistory()->where('ke', OrderStatus::DIKONFIRMASI->value)->count());
+    }
+
+    private function sendPurchaseOrder(): PurchaseOrder
+    {
+        $this->actingAs($this->buyer)->post(route('po.store'), [
+            'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
+            'action' => 'send',
+        ])->assertRedirect();
+
+        return PurchaseOrder::where('rfq_contracts_id_rfq_contract', $this->agreedRfq->id_rfq_contract)->firstOrFail();
     }
 }

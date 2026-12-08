@@ -69,8 +69,51 @@
         </form>
     </x-ui.card>
 
-    {{-- Tabel Purchase Order --}}
-    <x-ui.card :padding="false">
+    <div class="space-y-4 lg:hidden">
+        @forelse ($orders as $order)
+            @php
+                $deadline = $order->confirmationDeadline();
+            @endphp
+            <x-ui.card>
+                <div class="space-y-2">
+                    <p class="font-mono font-medium text-primary">{{ $order->formattedNumber() }}</p>
+                    <h2 class="break-words font-semibold text-on-surface">{{ $order->rfqContract?->listing?->judul ?? '–' }}</h2>
+                    <x-ui.badge :variant="$order->status->badge()">{{ $order->status->label() }}</x-ui.badge>
+                </div>
+                <dl class="mt-4 grid grid-cols-2 gap-3 text-body-sm">
+                    <div class="min-w-0">
+                        <dt class="text-on-surface-muted">{{ $activeRole === 'SELLER' ? 'Buyer' : 'Seller' }}</dt>
+                        <dd class="break-words">{{ ($activeRole === 'SELLER' ? $order->buyer?->nama : $order->seller?->nama) ?? '–' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-on-surface-muted">Volume</dt>
+                        <dd>{{ \App\Support\Format::kg($order->volume_kg) }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-on-surface-muted">Harga Satuan</dt>
+                        <dd>{{ \App\Support\Format::rupiah($order->harga_per_kg) }}/kg</dd>
+                    </div>
+                    <div>
+                        <dt class="text-on-surface-muted">Total Nominal</dt>
+                        <dd>{{ \App\Support\Format::rupiah($order->totalNominal()) }}</dd>
+                    </div>
+                    <div class="col-span-2">
+                        <dt class="text-on-surface-muted">Batas Konfirmasi</dt>
+                        <dd>@include('po._index-deadline', ['deadline' => $deadline, 'isOverdue' => $order->isConfirmationOverdue()])</dd>
+                    </div>
+                </dl>
+                <div class="mt-4 border-t border-outline pt-3">
+                    @include('po._index-actions', ['order' => $order])
+                </div>
+            </x-ui.card>
+        @empty
+            <x-ui.card>
+                <p class="text-on-surface-muted">Tidak ada data Purchase Order yang cocok dengan kriteria filter.</p>
+            </x-ui.card>
+        @endforelse
+    </div>
+
+    <x-ui.card :padding="false" class="hidden lg:block">
         <x-ui.table label="Tabel Daftar Purchase Order">
             <x-slot:head>
                 <th class="px-4 py-3">No. PO</th>
@@ -118,16 +161,7 @@
                         {{ \App\Support\Format::rupiah($order->totalNominal()) }}
                     </td>
                     <td class="px-4 py-3 text-body-sm whitespace-nowrap">
-                        @if ($deadline)
-                            <span class="{{ $isOverdue ? 'font-medium text-error' : 'text-on-surface' }}">
-                                {{ \App\Support\Format::datetime($deadline) }}
-                            </span>
-                            @if ($isOverdue)
-                                <span class="block text-body-xs text-error">Melewati batas</span>
-                            @endif
-                        @else
-                            <span class="text-on-surface-muted">–</span>
-                        @endif
+                        @include('po._index-deadline', ['deadline' => $deadline, 'isOverdue' => $isOverdue])
                     </td>
                     <td class="px-4 py-3 whitespace-nowrap">
                         <x-ui.badge :variant="\App\Support\StatusMap::badge('purchase_orders.status', $statusValue)">
@@ -135,27 +169,7 @@
                         </x-ui.badge>
                     </td>
                     <td class="px-4 py-3 text-right whitespace-nowrap">
-                        <div class="inline-flex items-center justify-end gap-3">
-                            <x-ui.button href="{{ route('po.show', $order) }}" variant="secondary">
-                                Lihat
-                            </x-ui.button>
-                            @can('delete', $order)
-                                <form method="POST" action="{{ route('po.destroy', $order) }}" class="inline" onsubmit="return confirm('Hapus draf {{ $order->formattedNumber() }}?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <x-ui.button type="submit" variant="text-danger">
-                                        Hapus Draf
-                                    </x-ui.button>
-                                </form>
-                            @elseif (auth()->user()?->can('cancel', $order) && $order->canBeCancelled())
-                                <form method="POST" action="{{ route('po.cancel', $order) }}" class="inline" onsubmit="return confirm('Batalkan {{ $order->formattedNumber() }}?')">
-                                    @csrf
-                                    <x-ui.button type="submit" variant="text-danger">
-                                        Batalkan
-                                    </x-ui.button>
-                                </form>
-                            @endcan
-                        </div>
+                        @include('po._index-actions', ['order' => $order])
                     </td>
                 </tr>
             @empty
@@ -167,10 +181,11 @@
             @endforelse
         </x-ui.table>
 
-        @if ($orders->hasPages())
-            <div class="border-t border-outline p-4">
-                {{ $orders->links() }}
-            </div>
-        @endif
     </x-ui.card>
+
+    @if ($orders->hasPages())
+        <div class="mt-4">
+            {{ $orders->links() }}
+        </div>
+    @endif
 @endsection

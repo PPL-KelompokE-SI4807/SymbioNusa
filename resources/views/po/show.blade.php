@@ -13,7 +13,7 @@
     $stokCukup = $stokListing >= $volumePo;
     $confirmationDeadline = $po->confirmationDeadline();
     $isConfirmationOverdue = $po->isConfirmationOverdue();
-    $canCancel = ($isBuyer || $isAdmin) && $po->canBeCancelled();
+    $canCancel = $user?->can('cancel', $po) && $po->canBeCancelled();
     $canDeleteDraft = $user && $user->can('delete', $po);
 @endphp
 
@@ -307,50 +307,54 @@
                         </div>
                     @endif
 
-                    <div class="mb-4 rounded-md bg-info-container p-3.5 text-body-sm text-on-info-container">
-                        <p class="font-semibold">&bullet; Reservasi Stok Listing:</p>
-                        <p class="mt-1">
-                            Konfirmasi PO akan mereservasi <strong>{{ \App\Support\Format::kg($volumePo) }}</strong> dari stok listing Anda (Stok saat ini: <strong>{{ \App\Support\Format::kg($stokListing) }}</strong>).
-                        </p>
-                    </div>
-
-                    @if (! $stokCukup)
-                        <div class="mb-4 rounded-md border border-error bg-error-container p-3 text-body-sm text-on-error-container">
-                            <strong>Perhatian:</strong> Stok listing Anda saat ini ({{ \App\Support\Format::kg($stokListing) }}) tidak mencukupi untuk memenuhi volume PO ini ({{ \App\Support\Format::kg($volumePo) }}). Anda disarankan menolak PO ini.
+                    @if ($isConfirmationOverdue)
+                        <p class="text-body-sm text-error">Batas waktu telah lewat. Seller tidak dapat mengonfirmasi atau menolak PO ini.</p>
+                    @else
+                        <div class="mb-4 rounded-md bg-info-container p-3.5 text-body-sm text-on-info-container">
+                            <p class="font-semibold">&bullet; Reservasi Stok Listing:</p>
+                            <p class="mt-1">
+                                Konfirmasi PO akan mereservasi <strong>{{ \App\Support\Format::kg($volumePo) }}</strong> dari stok listing Anda (Stok saat ini: <strong>{{ \App\Support\Format::kg($stokListing) }}</strong>).
+                            </p>
                         </div>
-                    @endif
 
-                    <div class="space-y-4" x-data="{ confirming: false }">
-                        {{-- Tombol Konfirmasi --}}
-                        <form method="POST" action="{{ route('po.confirm', $po) }}" @submit="confirming = true">
-                            @csrf
-                            <x-ui.button type="submit" variant="primary" class="w-full justify-center" :disabled="!$stokCukup" x-bind:disabled="confirming || {{ !$stokCukup ? 'true' : 'false' }}">
-                                <span x-show="!confirming">&check; Konfirmasi PO & Reservasi Stok</span>
-                                <span x-show="confirming" style="display: none;">Memproses Konfirmasi...</span>
-                            </x-ui.button>
-                        </form>
+                        @if (! $stokCukup)
+                            <div class="mb-4 rounded-md border border-error bg-error-container p-3 text-body-sm text-on-error-container">
+                                <strong>Perhatian:</strong> Stok listing Anda saat ini ({{ \App\Support\Format::kg($stokListing) }}) tidak mencukupi untuk memenuhi volume PO ini ({{ \App\Support\Format::kg($volumePo) }}). Anda disarankan menolak PO ini.
+                            </div>
+                        @endif
 
-                        {{-- Form Tolak PO --}}
-                        <div class="border-t border-outline pt-4" x-data="{ openReject: false }">
-                            <button type="button" @click="openReject = !openReject" class="text-body-sm text-error hover:underline font-medium w-full text-center">
-                                Tolak Purchase Order Ini
-                            </button>
+                        <div class="space-y-4" x-data="{ confirming: false }">
+                            {{-- Tombol Konfirmasi --}}
+                            <form method="POST" action="{{ route('po.confirm', $po) }}" @submit="confirming = true">
+                                @csrf
+                                <x-ui.button type="submit" variant="primary" class="w-full justify-center" :disabled="!$stokCukup" x-bind:disabled="confirming || {{ !$stokCukup ? 'true' : 'false' }}">
+                                    <span x-show="!confirming">&check; Konfirmasi PO & Reservasi Stok</span>
+                                    <span x-show="confirming" style="display: none;">Memproses Konfirmasi...</span>
+                                </x-ui.button>
+                            </form>
 
-                            <div x-show="openReject" class="mt-4 space-y-3" style="display: none;">
-                                <form method="POST" action="{{ route('po.reject', $po) }}">
-                                    @csrf
-                                    <x-ui.field label="Alasan Penolakan" for="alasan_penolakan" name="alasan_penolakan" required>
-                                        <x-ui.textarea id="alasan_penolakan" name="alasan_penolakan" rows="3" placeholder="Sebutkan alasan penolakan (wajib)..." required />
-                                    </x-ui.field>
-                                    <div class="mt-3">
-                                        <button type="submit" class="w-full rounded-md border border-error bg-error/10 px-4 py-2 text-label-md font-semibold text-error hover:bg-error hover:text-white transition-colors">
-                                            Konfirmasi Tolak PO
-                                        </button>
-                                    </div>
-                                </form>
+                            {{-- Form Tolak PO --}}
+                            <div class="border-t border-outline pt-4" x-data="{ openReject: false }">
+                                <button type="button" @click="openReject = !openReject" class="text-body-sm text-error hover:underline font-medium w-full text-center">
+                                    Tolak Purchase Order Ini
+                                </button>
+
+                                <div x-show="openReject" class="mt-4 space-y-3" style="display: none;">
+                                    <form method="POST" action="{{ route('po.reject', $po) }}">
+                                        @csrf
+                                        <x-ui.field label="Alasan Penolakan" for="alasan_penolakan" name="alasan_penolakan" required>
+                                            <x-ui.textarea id="alasan_penolakan" name="alasan_penolakan" rows="3" placeholder="Sebutkan alasan penolakan (wajib)..." required />
+                                        </x-ui.field>
+                                        <div class="mt-3">
+                                            <button type="submit" class="w-full rounded-md border border-error bg-error/10 px-4 py-2 text-label-md font-semibold text-error hover:bg-error hover:text-white transition-colors">
+                                                Konfirmasi Tolak PO
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    @endif
                 </x-ui.card>
             @endif
 

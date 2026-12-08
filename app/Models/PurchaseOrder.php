@@ -219,7 +219,7 @@ class PurchaseOrder extends Model
                 ->last()
             : $this->statusHistory()
                 ->where('ke', OrderStatus::MENUNGGU_KONFIRMASI->value)
-                ->orderByDesc('id_order_status_history')
+                ->reorder('id_order_status_history', 'desc')
                 ->first();
 
         if (! $sentHistory instanceof OrderStatusHistory || $sentHistory->waktu === null) {

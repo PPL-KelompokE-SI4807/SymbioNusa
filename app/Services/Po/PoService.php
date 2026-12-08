@@ -211,22 +211,10 @@ class PoService
      */
     public function confirmPo(PurchaseOrder $po, User $seller): PurchaseOrder
     {
-        if ($seller->activeRole() !== 'SELLER' || (int) $po->companies_id_seller !== (int) $seller->id_company) {
-            throw ValidationException::withMessages([
-                'authorization' => 'Anda tidak memiliki hak akses untuk mengonfirmasi PO ini.',
-            ]);
-        }
+        return DB::transaction(function () use ($po, $seller): PurchaseOrder {
+            $lockedPo = $this->lockPoForSellerResponse($po, $seller);
+            $listingId = $lockedPo->rfqContract?->listings_id_listings;
 
-        if ($po->status !== OrderStatus::MENUNGGU_KONFIRMASI) {
-            throw ValidationException::withMessages([
-                'status' => 'Hanya PO dengan status Menunggu Konfirmasi yang dapat dikonfirmasi.',
-            ]);
-        }
-
-        return DB::transaction(function () use ($po, $seller) {
-            $po->loadMissing('rfqContract.listing');
-
-            $listingId = $po->rfqContract?->listings_id_listings;
             if (! $listingId) {
                 throw ValidationException::withMessages([
                     'listing' => 'Listing material terkait PO tidak ditemukan.',
@@ -243,7 +231,7 @@ class PoService
             }
 
             $stokTersedia = (float) $listing->stok_kg;
-            $volumeDibutuhkan = (float) $po->volume_kg;
+            $volumeDibutuhkan = (float) $lockedPo->volume_kg;
 
             if ($stokTersedia < $volumeDibutuhkan) {
                 throw ValidationException::withMessages([
@@ -256,14 +244,12 @@ class PoService
             $listing->save();
 
             // Ubah status PO lewat State Machine
-            OrderStateMachine::transition(
-                $po,
+            return OrderStateMachine::transition(
+                $lockedPo,
                 OrderStatus::DIKONFIRMASI,
                 $seller,
                 'PO dikonfirmasi oleh Seller. Stok sebesar '.Format::kg($volumeDibutuhkan).' berhasil direservasi.'
             );
-
-            return $po;
         });
     }
 
@@ -274,18 +260,6 @@ class PoService
      */
     public function rejectPo(PurchaseOrder $po, User $seller, string $reason): PurchaseOrder
     {
-        if ($seller->activeRole() !== 'SELLER' || (int) $po->companies_id_seller !== (int) $seller->id_company) {
-            throw ValidationException::withMessages([
-                'authorization' => 'Anda tidak memiliki hak akses untuk menolak PO ini.',
-            ]);
-        }
-
-        if ($po->status !== OrderStatus::MENUNGGU_KONFIRMASI) {
-            throw ValidationException::withMessages([
-                'status' => 'Hanya PO dengan status Menunggu Konfirmasi yang dapat ditolak.',
-            ]);
-        }
-
         $cleanReason = trim($reason);
         if ($cleanReason === '') {
             throw ValidationException::withMessages([
@@ -293,12 +267,36 @@ class PoService
             ]);
         }
 
-        return OrderStateMachine::transition(
-            $po,
-            OrderStatus::DITOLAK,
-            $seller,
-            $cleanReason
-        );
+        return DB::transaction(function () use ($po, $seller, $cleanReason): PurchaseOrder {
+            $lockedPo = $this->lockPoForSellerResponse($po, $seller);
+
+            return OrderStateMachine::transition($lockedPo, OrderStatus::DITOLAK, $seller, $cleanReason);
+        });
+    }
+
+    private function lockPoForSellerResponse(PurchaseOrder $po, User $seller): PurchaseOrder
+    {
+        $lockedPo = PurchaseOrder::query()->lockForUpdate()->findOrFail($po->id_purchase_order);
+
+        if ($seller->activeRole() !== 'SELLER' || (int) $lockedPo->companies_id_seller !== (int) $seller->id_company) {
+            throw ValidationException::withMessages([
+                'authorization' => 'Anda tidak memiliki hak akses untuk menanggapi PO ini.',
+            ]);
+        }
+
+        if (! $lockedPo->canBeConfirmed()) {
+            throw ValidationException::withMessages([
+                'status' => 'Hanya PO dengan status Menunggu Konfirmasi yang dapat dikonfirmasi atau ditolak.',
+            ]);
+        }
+
+        if ($lockedPo->isConfirmationOverdue()) {
+            throw ValidationException::withMessages([
+                'status' => 'Batas waktu untuk mengonfirmasi atau menolak PO telah lewat.',
+            ]);
+        }
+
+        return $lockedPo;
     }
 
     /**
