@@ -49,7 +49,7 @@ class InvoiceFormTest extends TestCase
         $this->actingAs($seller)->post(route('seller.invoices.store'), [
             'purchase_orders_id_purchase_order' => $po->id_purchase_order,
             'total' => '1.00',
-        ])->assertRedirectToRoute('seller.invoices.index')->assertSessionHas('success');
+        ])->assertRedirectToRoute('seller.invoices.manage')->assertSessionHas('success');
 
         $this->assertDatabaseHas('invoices', [
             'purchase_orders_id_purchase_order' => $po->id_purchase_order,

@@ -3,7 +3,7 @@
 @section('title', 'Terbitkan Invoice')
 
 @section('breadcrumb')
-    <a href="{{ route('seller.invoices.index') }}" class="hover:underline">Invoice</a>
+    <a href="{{ route('seller.invoices.manage') }}" class="hover:underline">Invoice</a>
     <span class="mx-2" aria-hidden="true">/</span>
     <span class="text-ink" aria-current="page">Terbitkan Invoice</span>
 @endsection
@@ -75,7 +75,7 @@
                         </div>
 
                         <div class="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-                            <x-ui.button :href="route('seller.invoices.index')" variant="secondary">Batal</x-ui.button>
+                            <x-ui.button :href="route('seller.invoices.manage')" variant="secondary">Batal</x-ui.button>
                             <x-ui.button type="submit" ::disabled="!selected">Terbitkan Invoice</x-ui.button>
                         </div>
                     </form>

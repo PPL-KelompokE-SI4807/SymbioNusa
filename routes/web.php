@@ -96,8 +96,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{po}/cancel', [PurchaseOrderController::class, 'cancel'])->name('cancel');
     });
 
-    // PBI-06 (SYM-10): penerbitan invoice
+    // PBI-06 (SYM-10): pengelolaan invoice
     Route::prefix('seller/invoices')->name('seller.invoices.')->group(function () {
+        Route::get('/daftar', [InvoiceController::class, 'sellerIndex'])->name('manage');
         Route::get('/terbitkan', [InvoiceController::class, 'create'])->name('create');
         Route::post('/terbitkan', [InvoiceController::class, 'store'])->name('store');
     });
