@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\InvoiceStatus;
+use App\Enums\OrderStatus;
 use App\Models\Invoice;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -13,6 +14,17 @@ use Tests\TestCase;
 class InvoiceStatusTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_factory_invoice_terbit_menghubungkan_po_yang_sudah_ditagih(): void
+    {
+        $invoice = Invoice::factory()->terbit()->create();
+        $po = $invoice->purchaseOrder;
+
+        $this->assertNotNull($po);
+        $this->assertSame(OrderStatus::INVOICED, $po->status);
+        $this->assertTrue($invoice->is($po->invoice));
+        $this->assertSame(InvoiceStatus::TERBIT, $invoice->invoiceStatus());
+    }
 
     #[DataProvider('statuses')]
     public function test_status_invoice_tersimpan_dapat_dibaca_sebagai_enum_dan_string(
