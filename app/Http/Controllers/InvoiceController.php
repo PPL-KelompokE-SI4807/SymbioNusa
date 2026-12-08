@@ -24,7 +24,11 @@ class InvoiceController extends Controller
         $buyer = $request->filled('buyer') ? $request->integer('buyer') : null;
         $period = $request->filled('period') ? $request->string('period')->toString() : null;
 
+        $today = today('Asia/Jakarta')->toImmutable();
+
         return view('invoices.seller-index', [
+            'today' => $today->toDateString(),
+            'aging' => $list->aging($companyId, $today),
             'invoices' => $list->paginate($companyId, $search, $status, $buyer, $period),
             'buyers' => $list->buyers($companyId),
             'query' => $search,

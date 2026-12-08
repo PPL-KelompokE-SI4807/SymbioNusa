@@ -2,9 +2,12 @@
 
 namespace App\Services\Invoice;
 
+use App\Enums\InvoiceStatus;
 use App\Models\Company;
 use App\Models\Invoice;
+use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -14,8 +17,7 @@ class SellerInvoiceList
     /** @return LengthAwarePaginator<int, Invoice> */
     public function paginate(int $seller, ?string $search, ?string $status, ?int $buyer, ?string $period): LengthAwarePaginator
     {
-        $query = Invoice::query()
-            ->whereHas('purchaseOrder', fn ($po) => $po->where('companies_id_seller', $seller))
+        $query = $this->forSeller($seller)
             ->with(['purchaseOrder.buyer', 'purchaseOrder.invoiceIssuance']);
 
         if ($search !== null && $search !== '') {
@@ -45,6 +47,55 @@ class SellerInvoiceList
         }
 
         return $query->orderByDesc('id_invoice')->paginate(20)->withQueryString();
+    }
+
+    /**
+     * @return array<string, array{count: int, total: string}>
+     */
+    public function aging(int $seller, CarbonInterface $today): array
+    {
+        $buckets = [
+            'upcoming' => ['count' => 0, 'total' => '0.00'],
+            'late_short' => ['count' => 0, 'total' => '0.00'],
+            'late_long' => ['count' => 0, 'total' => '0.00'],
+            'unpaid' => ['count' => 0, 'total' => '0.00'],
+        ];
+
+        $groups = $this->forSeller($seller)
+            ->where('status', InvoiceStatus::TERBIT->value)
+            ->toBase()
+            ->selectRaw(
+                "CASE
+                    WHEN jatuh_tempo IS NULL THEN 'undated'
+                    WHEN jatuh_tempo >= ? THEN 'upcoming'
+                    WHEN jatuh_tempo >= ? THEN 'late_short'
+                    ELSE 'late_long'
+                 END AS age_bucket, COUNT(*) AS invoice_count, SUM(total) AS invoice_total",
+                [$today->toDateString(), $today->copy()->subDays(3)->toDateString()],
+            )
+            ->groupBy('age_bucket')
+            ->get();
+
+        foreach ($groups as $group) {
+            $bucket = (string) $group->age_bucket;
+            $count = (int) $group->invoice_count;
+            $total = (string) $group->invoice_total;
+
+            if ($bucket !== 'undated') {
+                $buckets[$bucket] = ['count' => $count, 'total' => $total];
+            }
+
+            $buckets['unpaid']['count'] += $count;
+            $buckets['unpaid']['total'] = (string) BigDecimal::of($buckets['unpaid']['total'])->plus($total);
+        }
+
+        return $buckets;
+    }
+
+    /** @return Builder<Invoice> */
+    private function forSeller(int $seller): Builder
+    {
+        return Invoice::query()->whereHas('purchaseOrder', fn ($po) => $po->where('companies_id_seller', $seller));
     }
 
     /** @return Collection<int, Company> */

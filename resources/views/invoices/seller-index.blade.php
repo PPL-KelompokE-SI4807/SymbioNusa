@@ -22,6 +22,15 @@
             </x-slot:actions>
         </x-ui.page-header>
 
+        <h2 class="card-title mb-2">Rekap Umur Tagihan</h2>
+        <x-ui.summary-strip label="Rekap umur tagihan" class="mb-4">
+            @foreach (['upcoming' => 'Belum jatuh tempo', 'late_short' => 'Lewat 1–3 hari', 'late_long' => 'Lewat lebih dari 3 hari', 'unpaid' => 'Total belum dibayar'] as $bucket => $label)
+                <x-ui.kpi :label="$label" :value="'Rp '.Format::number($aging[$bucket]['total'], 2)"
+                          :caption="Format::number($aging[$bucket]['count']).' invoice'"
+                          class="[overflow-wrap:anywhere] [&_.text-dash-metric]:text-title-lg" />
+            @endforeach
+        </x-ui.summary-strip>
+
         <x-ui.card title="Daftar Invoice">
             <form method="GET" action="{{ route('seller.invoices.manage') }}" role="search"
                   class="mb-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -89,7 +98,12 @@
                             <td class="px-3">{{ $issuedAt ? Format::date($issuedAt) : 'Tanggal terbit tidak tersedia' }}</td>
                             <td class="px-3">{{ $invoice->jatuh_tempo ? Format::date($invoice->jatuh_tempo) : 'Tanpa jatuh tempo' }}</td>
                             <td class="whitespace-nowrap px-3 text-right tabular-nums">Rp {{ Format::number($invoice->total, 2) }}</td>
-                            <td class="px-3"><x-ui.badge :variant="$status->badge()">{{ $status->label() }}</x-ui.badge></td>
+                            <td class="px-3">
+                                <x-ui.badge :variant="$status->badge()">{{ $status->label() }}</x-ui.badge>
+                                @if ($invoice->isOverdue($today))
+                                    <p class="kaca-flag mt-1 text-body-sm text-danger">Lewat jatuh tempo</p>
+                                @endif
+                            </td>
                             <td class="px-3">
                                 <x-ui.button :href="route('invoices.show', $invoice)" variant="text" :aria-label="'Lihat invoice '.$invoice->nomor">Lihat</x-ui.button>
                             </td>
@@ -110,7 +124,12 @@
                                     <p class="font-semibold">{{ $invoice->nomor }}</p>
                                     <p class="text-body-sm text-meta">{{ $po?->formattedNumber() }} · {{ $po?->buyer?->nama ?? '–' }}</p>
                                 </div>
-                                <x-ui.badge :variant="$status->badge()">{{ $status->label() }}</x-ui.badge>
+                                <div>
+                                    <x-ui.badge :variant="$status->badge()">{{ $status->label() }}</x-ui.badge>
+                                    @if ($invoice->isOverdue($today))
+                                        <p class="kaca-flag mt-1 text-body-sm text-danger">Lewat jatuh tempo</p>
+                                    @endif
+                                </div>
                             </div>
                             <dl class="grid grid-cols-2 gap-2 text-body-sm">
                                 <div>

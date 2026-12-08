@@ -54,6 +54,13 @@ class Invoice extends Model
         return InvoiceStatus::from($this->status);
     }
 
+    public function isOverdue(string $today): bool
+    {
+        return $this->invoiceStatus() === InvoiceStatus::TERBIT
+            && $this->jatuh_tempo !== null
+            && $this->jatuh_tempo->toDateString() < $today;
+    }
+
     /**
      * @return BelongsTo<PurchaseOrder, $this>
      */

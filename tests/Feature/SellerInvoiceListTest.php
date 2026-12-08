@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
 use App\Models\Invoice;
 use App\Models\OrderStatusHistory;
 use App\Models\PurchaseOrder;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Pagination\LengthAwarePaginator;
 use PHPUnit\Framework\Attributes\Group;
@@ -65,6 +67,47 @@ class SellerInvoiceListTest extends TestCase
 
         $this->get(route('seller.invoices.manage', ['period' => '2026-12']))
             ->assertOk()->assertSee('Tidak ada invoice yang cocok')->assertDontSee($matches->nomor);
+    }
+
+    public function test_rekap_menggunakan_batas_hari_wib_dan_memasukkan_invoice_tanpa_tempo_hanya_ke_total(): void
+    {
+        $seller = User::factory()->seller()->create();
+        foreach ([
+            ['2026-12-09', '100.25', InvoiceStatus::TERBIT],
+            ['2026-12-10', '200.50', InvoiceStatus::TERBIT],
+            ['2026-12-08', '300.30', InvoiceStatus::TERBIT],
+            ['2026-12-06', '400.40', InvoiceStatus::TERBIT],
+            ['2026-12-05', '500.50', InvoiceStatus::TERBIT],
+            [null, '600.60', InvoiceStatus::TERBIT],
+            ['2026-12-05', '700.70', InvoiceStatus::DIBAYAR],
+            ['2026-12-05', '800.80', InvoiceStatus::VOID],
+        ] as [$due, $total, $status]) {
+            Invoice::factory()->create([
+                'purchase_orders_id_purchase_order' => PurchaseOrder::factory()->invoiced()->state([
+                    'companies_id_seller' => $seller->id_company,
+                ]),
+                'jatuh_tempo' => $due,
+                'total' => $total,
+                'status' => $status->value,
+            ]);
+        }
+        Invoice::factory()->terbit()->create(['jatuh_tempo' => '2026-12-05']);
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-08 17:05:00', 'UTC'), function () use ($seller): void {
+            $this->actingAs($seller)->get(route('seller.invoices.manage', ['status' => 'TERBIT']))
+                ->assertOk()
+                ->assertViewHas('today', '2026-12-09')
+                ->assertViewHas('aging', [
+                    'upcoming' => ['count' => 2, 'total' => '300.75'],
+                    'late_short' => ['count' => 2, 'total' => '700.70'],
+                    'late_long' => ['count' => 1, 'total' => '500.50'],
+                    'unpaid' => ['count' => 6, 'total' => '2102.55'],
+                ])
+                ->assertSee('Rekap Umur Tagihan')
+                ->assertSee('Rp 2.102,55')
+                ->assertSee('Lewat jatuh tempo')
+                ->assertSee('Tanpa jatuh tempo');
+        });
     }
 
     public function test_daftar_seller_menolak_buyer_dan_filter_tidak_valid(): void
