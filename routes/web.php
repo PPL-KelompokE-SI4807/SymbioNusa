@@ -88,6 +88,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/create', [PurchaseOrderController::class, 'create'])->name('create')->middleware('company.verified');
         Route::post('/', [PurchaseOrderController::class, 'store'])->name('store')->middleware('company.verified');
         Route::get('/{po}', [PurchaseOrderController::class, 'show'])->name('show');
+        Route::delete('/{po}', [PurchaseOrderController::class, 'destroy'])->name('destroy');
         Route::post('/{po}/send', [PurchaseOrderController::class, 'send'])->name('send')->middleware('company.verified');
         Route::post('/{po}/confirm', [PurchaseOrderController::class, 'confirm'])->name('confirm')->middleware('company.verified');
         Route::post('/{po}/reject', [PurchaseOrderController::class, 'reject'])->name('reject');

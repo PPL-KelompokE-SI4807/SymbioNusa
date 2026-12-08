@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -171,7 +172,70 @@ class PurchaseOrder extends Model
 
     public function canBeCancelled(): bool
     {
-        return in_array($this->status, [OrderStatus::DRAFT, OrderStatus::MENUNGGU_KONFIRMASI], true);
+        if (! in_array($this->status, [
+            OrderStatus::DRAFT,
+            OrderStatus::MENUNGGU_KONFIRMASI,
+            OrderStatus::DIKONFIRMASI,
+        ], true)) {
+            return false;
+        }
+
+        if ($this->relationLoaded('inspections')) {
+            return ! $this->inspections->contains(
+                fn (Inspection $inspection): bool => in_array($inspection->status, [
+                    Inspection::STATUS_DITUGASKAN,
+                    Inspection::STATUS_DIPROSES,
+                    Inspection::STATUS_SELESAI,
+                ], true)
+            );
+        }
+
+        return ! $this->inspections()
+            ->whereIn('status', [
+                Inspection::STATUS_DITUGASKAN,
+                Inspection::STATUS_DIPROSES,
+                Inspection::STATUS_SELESAI,
+            ])
+            ->exists();
+    }
+
+    public function canBeDeleted(): bool
+    {
+        return $this->status === OrderStatus::DRAFT;
+    }
+
+    /**
+     * Menghitung batas waktu konfirmasi Seller (default 48 jam sejak berstatus MENUNGGU_KONFIRMASI).
+     */
+    public function confirmationDeadline(): ?CarbonInterface
+    {
+        if ($this->status !== OrderStatus::MENUNGGU_KONFIRMASI) {
+            return null;
+        }
+
+        $sentHistory = $this->relationLoaded('statusHistory')
+            ? $this->statusHistory
+                ->where('ke', OrderStatus::MENUNGGU_KONFIRMASI->value)
+                ->last()
+            : $this->statusHistory()
+                ->where('ke', OrderStatus::MENUNGGU_KONFIRMASI->value)
+                ->reorder('id_order_status_history', 'desc')
+                ->first();
+
+        if (! $sentHistory instanceof OrderStatusHistory || $sentHistory->waktu === null) {
+            return null;
+        }
+
+        $hours = (int) config('symbionusa.po_confirmation_limit_hours', 48);
+
+        return $sentHistory->waktu->copy()->addHours($hours);
+    }
+
+    public function isConfirmationOverdue(): bool
+    {
+        $deadline = $this->confirmationDeadline();
+
+        return $deadline !== null && $deadline->isPast();
     }
 
     public function formattedNumber(): string

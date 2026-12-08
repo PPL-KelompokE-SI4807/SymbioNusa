@@ -4,11 +4,17 @@
     $listing = $po->rfqContract?->listing;
     $statusValue = $po->status instanceof \App\Enums\OrderStatus ? $po->status->value : (string) $po->status;
     $user = auth()->user();
-    $isSeller = $user && ((int) $user->id_company === (int) $po->companies_id_seller);
-    $isBuyer = $user && ((int) $user->id_company === (int) $po->companies_id_buyer);
+    $activeRole = $user?->activeRole();
+    $isSeller = $user && $activeRole === 'SELLER' && ((int) $user->id_company === (int) $po->companies_id_seller);
+    $isBuyer = $user && $activeRole === 'BUYER' && ((int) $user->id_company === (int) $po->companies_id_buyer);
+    $isAdmin = $user && $activeRole === 'ADMIN';
     $stokListing = (float) ($listing?->stok_kg ?? 0);
     $volumePo = (float) $po->volume_kg;
     $stokCukup = $stokListing >= $volumePo;
+    $confirmationDeadline = $po->confirmationDeadline();
+    $isConfirmationOverdue = $po->isConfirmationOverdue();
+    $canCancel = $user?->can('cancel', $po) && $po->canBeCancelled();
+    $canDeleteDraft = $user && $user->can('delete', $po);
 @endphp
 
 @section('title', $po->formattedNumber() . ' · Purchase Order')
@@ -189,7 +195,7 @@
                     <h3 class="text-label-md font-semibold text-on-surface mb-3">
                         Snapshot Toleransi Mutu & Tonase Kategori
                     </h3>
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 bg-surface-container-lowest p-3 rounded-md text-body-sm">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 bg-surface-container-lowest p-3 rounded-md text-body-sm">
                         <div>
                             <span class="block text-body-xs text-on-surface-muted">Toleransi Susut Tonase</span>
                             <span class="font-medium text-on-surface">{{ \App\Support\Format::number($po->toleransi_persen) }}%</span>
@@ -213,6 +219,19 @@
                             <span class="font-medium text-on-surface">
                                 {{ $po->jarak_km !== null ? \App\Support\Format::number($po->jarak_km) . ' km' : '–' }}
                             </span>
+                        </div>
+                        <div>
+                            <span class="block text-body-xs text-on-surface-muted">Batas Konfirmasi</span>
+                            @if ($confirmationDeadline)
+                                <span class="font-medium {{ $isConfirmationOverdue ? 'text-error' : 'text-on-surface' }}">
+                                    {{ \App\Support\Format::datetime($confirmationDeadline) }}
+                                </span>
+                                @if ($isConfirmationOverdue)
+                                    <span class="block text-body-xs text-error mt-0.5">Melewati batas {{ config('symbionusa.po_confirmation_limit_hours', 48) }} jam</span>
+                                @endif
+                            @else
+                                <span class="font-medium text-on-surface">–</span>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -281,58 +300,71 @@
             {{-- Tindakan untuk Seller (Screen 12) --}}
             @if ($isSeller && $statusValue === 'MENUNGGU_KONFIRMASI')
                 <x-ui.card title="Tindakan Seller">
-                    <div class="mb-4 rounded-md bg-info-container p-3.5 text-body-sm text-on-info-container">
-                        <p class="font-semibold">&bullet; Reservasi Stok Listing:</p>
-                        <p class="mt-1">
-                            Konfirmasi PO akan mereservasi <strong>{{ \App\Support\Format::kg($volumePo) }}</strong> dari stok listing Anda (Stok saat ini: <strong>{{ \App\Support\Format::kg($stokListing) }}</strong>).
-                        </p>
-                    </div>
-
-                    @if (! $stokCukup)
-                        <div class="mb-4 rounded-md border border-error bg-error-container p-3 text-body-sm text-on-error-container">
-                            <strong>Perhatian:</strong> Stok listing Anda saat ini ({{ \App\Support\Format::kg($stokListing) }}) tidak mencukupi untuk memenuhi volume PO ini ({{ \App\Support\Format::kg($volumePo) }}). Anda disarankan menolak PO ini.
+                    @if ($confirmationDeadline)
+                        <div class="mb-4 rounded-md border {{ $isConfirmationOverdue ? 'border-error bg-error-container text-on-error-container' : 'border-outline bg-surface-container-lowest text-on-surface' }} p-3 text-body-xs">
+                            <span class="font-semibold">Batas Konfirmasi ({{ config('symbionusa.po_confirmation_limit_hours', 48) }} jam):</span>
+                            {{ \App\Support\Format::datetime($confirmationDeadline) }}
                         </div>
                     @endif
 
-                    <div class="space-y-4" x-data="{ confirming: false }">
-                        {{-- Tombol Konfirmasi --}}
-                        <form method="POST" action="{{ route('po.confirm', $po) }}" @submit="confirming = true">
-                            @csrf
-                            <x-ui.button type="submit" variant="primary" class="w-full justify-center" :disabled="!$stokCukup" x-bind:disabled="confirming || {{ !$stokCukup ? 'true' : 'false' }}">
-                                <span x-show="!confirming">&check; Konfirmasi PO & Reservasi Stok</span>
-                                <span x-show="confirming" style="display: none;">Memproses Konfirmasi...</span>
-                            </x-ui.button>
-                        </form>
+                    @if ($confirmationDeadline === null)
+                        <p class="text-body-sm text-error">Waktu pengiriman PO belum tercatat. Hubungi admin untuk verifikasi.</p>
+                    @elseif ($isConfirmationOverdue)
+                        <p class="text-body-sm text-error">Batas waktu telah lewat. Seller tidak dapat mengonfirmasi atau menolak PO ini.</p>
+                    @else
+                        <div class="mb-4 rounded-md bg-info-container p-3.5 text-body-sm text-on-info-container">
+                            <p class="font-semibold">&bullet; Reservasi Stok Listing:</p>
+                            <p class="mt-1">
+                                Konfirmasi PO akan mereservasi <strong>{{ \App\Support\Format::kg($volumePo) }}</strong> dari stok listing Anda (Stok saat ini: <strong>{{ \App\Support\Format::kg($stokListing) }}</strong>).
+                            </p>
+                        </div>
 
-                        {{-- Form Tolak PO --}}
-                        <div class="border-t border-outline pt-4" x-data="{ openReject: false }">
-                            <button type="button" @click="openReject = !openReject" class="text-body-sm text-error hover:underline font-medium w-full text-center">
-                                Tolak Purchase Order Ini
-                            </button>
+                        @if (! $stokCukup)
+                            <div class="mb-4 rounded-md border border-error bg-error-container p-3 text-body-sm text-on-error-container">
+                                <strong>Perhatian:</strong> Stok listing Anda saat ini ({{ \App\Support\Format::kg($stokListing) }}) tidak mencukupi untuk memenuhi volume PO ini ({{ \App\Support\Format::kg($volumePo) }}). Anda disarankan menolak PO ini.
+                            </div>
+                        @endif
 
-                            <div x-show="openReject" class="mt-4 space-y-3" style="display: none;">
-                                <form method="POST" action="{{ route('po.reject', $po) }}">
-                                    @csrf
-                                    <x-ui.field label="Alasan Penolakan" for="alasan_penolakan" name="alasan_penolakan" required>
-                                        <x-ui.textarea id="alasan_penolakan" name="alasan_penolakan" rows="3" placeholder="Sebutkan alasan penolakan (wajib)..." required />
-                                    </x-ui.field>
-                                    <div class="mt-3">
-                                        <button type="submit" class="w-full rounded-md border border-error bg-error/10 px-4 py-2 text-label-md font-semibold text-error hover:bg-error hover:text-white transition-colors">
-                                            Konfirmasi Tolak PO
-                                        </button>
-                                    </div>
-                                </form>
+                        <div class="space-y-4" x-data="{ confirming: false }">
+                            {{-- Tombol Konfirmasi --}}
+                            <form method="POST" action="{{ route('po.confirm', $po) }}" @submit="confirming = true">
+                                @csrf
+                                <x-ui.button type="submit" variant="primary" class="w-full justify-center" :disabled="!$stokCukup" x-bind:disabled="confirming || {{ !$stokCukup ? 'true' : 'false' }}">
+                                    <span x-show="!confirming">&check; Konfirmasi PO & Reservasi Stok</span>
+                                    <span x-show="confirming" style="display: none;">Memproses Konfirmasi...</span>
+                                </x-ui.button>
+                            </form>
+
+                            {{-- Form Tolak PO --}}
+                            <div class="border-t border-outline pt-4" x-data="{ openReject: false }">
+                                <button type="button" @click="openReject = !openReject" class="text-body-sm text-error hover:underline font-medium w-full text-center">
+                                    Tolak Purchase Order Ini
+                                </button>
+
+                                <div x-show="openReject" class="mt-4 space-y-3" style="display: none;">
+                                    <form method="POST" action="{{ route('po.reject', $po) }}">
+                                        @csrf
+                                        <x-ui.field label="Alasan Penolakan" for="alasan_penolakan" name="alasan_penolakan" required>
+                                            <x-ui.textarea id="alasan_penolakan" name="alasan_penolakan" rows="3" placeholder="Sebutkan alasan penolakan (wajib)..." required />
+                                        </x-ui.field>
+                                        <div class="mt-3">
+                                            <button type="submit" class="w-full rounded-md border border-error bg-error/10 px-4 py-2 text-label-md font-semibold text-error hover:bg-error hover:text-white transition-colors">
+                                                Konfirmasi Tolak PO
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    @endif
                 </x-ui.card>
             @endif
 
-            {{-- Tindakan untuk Buyer --}}
-            @if ($isBuyer && in_array($statusValue, ['DRAFT', 'MENUNGGU_KONFIRMASI']))
-                <x-ui.card title="Tindakan Buyer">
+            {{-- Tindakan untuk Buyer atau Admin (kirim draf, hapus draf, batalkan sebelum inspeksi) --}}
+            @if (($isBuyer && ($statusValue === 'DRAFT' || $canCancel)) || ($isAdmin && $canCancel))
+                <x-ui.card :title="$isAdmin && ! $isBuyer ? 'Tindakan Admin' : 'Tindakan Buyer'">
                     <div class="space-y-4">
-                        @if ($statusValue === 'DRAFT')
+                        @if ($isBuyer && $statusValue === 'DRAFT')
                             <p class="text-body-sm text-on-surface-muted">
                                 Draf Purchase Order belum dikirimkan kepada Seller. Periksa rincian sebelum mengirim.
                             </p>
@@ -342,28 +374,45 @@
                                     Kirim ke Seller
                                 </x-ui.button>
                             </form>
+
+                            @if ($canDeleteDraft)
+                                <form method="POST" action="{{ route('po.destroy', $po) }}" onsubmit="return confirm('Hapus draf {{ $po->formattedNumber() }} secara permanen?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-ui.button type="submit" variant="danger" class="w-full justify-center">
+                                        Hapus Draf PO
+                                    </x-ui.button>
+                                </form>
+                            @endif
                         @endif
 
-                        {{-- Batalkan PO --}}
-                        <div class="border-t border-outline pt-4" x-data="{ openCancel: false }">
-                            <button type="button" @click="openCancel = !openCancel" class="text-body-sm text-error hover:underline font-medium w-full text-center">
-                                Batalkan Purchase Order
-                            </button>
+                        {{-- Batalkan PO sebelum inspeksi dimulai --}}
+                        @if ($canCancel)
+                            <div class="{{ $isBuyer && $statusValue === 'DRAFT' ? 'border-t border-outline pt-4' : '' }}" x-data="{ openCancel: false }">
+                                <button type="button" @click="openCancel = !openCancel" class="text-body-sm text-error hover:underline font-medium w-full text-center">
+                                    Batalkan Purchase Order
+                                </button>
 
-                            <div x-show="openCancel" class="mt-4 space-y-3" style="display: none;">
-                                <form method="POST" action="{{ route('po.cancel', $po) }}">
-                                    @csrf
-                                    <x-ui.field label="Alasan Pembatalan (Opsional)" for="alasan" name="alasan">
-                                        <x-ui.textarea id="alasan" name="alasan" rows="2" placeholder="Alasan pembatalan..." />
-                                    </x-ui.field>
-                                    <div class="mt-3">
-                                        <button type="submit" class="w-full rounded-md border border-outline bg-surface-container px-4 py-2 text-label-md font-semibold text-on-surface hover:bg-error hover:text-white transition-colors" onclick="return confirm('Apakah Anda yakin ingin membatalkan PO ini?')">
-                                            Konfirmasi Pembatalan
-                                        </button>
-                                    </div>
-                                </form>
+                                <div x-show="openCancel" class="mt-4 space-y-3" style="display: none;">
+                                    @if ($statusValue === 'DIKONFIRMASI')
+                                        <div class="rounded-md bg-info-container p-3 text-body-xs text-on-info-container">
+                                            PO sudah dikonfirmasi tetapi inspeksi belum dimulai. Pembatalan akan mengembalikan stok sebesar <strong>{{ \App\Support\Format::kg($volumePo) }}</strong> ke listing Seller.
+                                        </div>
+                                    @endif
+                                    <form method="POST" action="{{ route('po.cancel', $po) }}">
+                                        @csrf
+                                        <x-ui.field label="Alasan Pembatalan (Opsional)" for="alasan" name="alasan">
+                                            <x-ui.textarea id="alasan" name="alasan" rows="2" placeholder="Alasan pembatalan..." />
+                                        </x-ui.field>
+                                        <div class="mt-3">
+                                            <button type="submit" class="w-full rounded-md border border-outline bg-surface-container px-4 py-2 text-label-md font-semibold text-on-surface hover:bg-error hover:text-white transition-colors" onclick="return confirm('Apakah Anda yakin ingin membatalkan PO ini?')">
+                                                Konfirmasi Pembatalan
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
                             </div>
-                        </div>
+                        @endif
                     </div>
                 </x-ui.card>
             @endif
