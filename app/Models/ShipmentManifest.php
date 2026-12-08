@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Manifes pengiriman (PBI-11 / SYM-15). Kolom sesuai DDL tabel `shipments_manifests`.
@@ -27,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $no_manifes
  * @property-read PurchaseOrder $purchaseOrder
  * @property-read Collection<int, ShipmentDocument> $documents
+ * @property-read GoodsReceipt|null $goodsReceipt
  */
 class ShipmentManifest extends Model
 {
@@ -76,6 +78,14 @@ class ShipmentManifest extends Model
     {
         return $this->hasMany(ShipmentDocument::class, 'shipments_manifests_id_shipment_manifest', 'id_shipment_manifest')
             ->orderBy('id_shipment_document');
+    }
+
+    /**
+     * @return HasOne<GoodsReceipt, $this>
+     */
+    public function goodsReceipt(): HasOne
+    {
+        return $this->hasOne(GoodsReceipt::class, 'shipments_manifests_id_shipment_manifest', 'id_shipment_manifest');
     }
 
     public function isDraft(): bool

@@ -10,6 +10,7 @@ use App\Http\Controllers\CompanyDocumentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandRequestController;
 use App\Http\Controllers\DocumentVerificationController;
+use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\InspectorProfileController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseOrderController;
@@ -177,6 +178,16 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{shipment}/manifes', [ShipmentController::class, 'manifest'])->name('manifest');
         Route::get('/{shipment}/dokumen/{document}', [ShipmentDocumentController::class, 'download'])->name('documents.download');
         Route::delete('/{shipment}/dokumen/{document}', [ShipmentDocumentController::class, 'destroy'])->name('documents.destroy');
+    });
+
+    // PBI-12 (SYM-16): Penerimaan Barang & Realisasi Tonase (Buyer mencatat & koreksi; Seller & Admin melihat)
+    Route::prefix('penerimaan')->name('goods-receipts.')->group(function () {
+        Route::get('/', [GoodsReceiptController::class, 'index'])->name('index');
+        Route::get('/catat', [GoodsReceiptController::class, 'create'])->name('create');
+        Route::post('/', [GoodsReceiptController::class, 'store'])->name('store');
+        Route::get('/{goodsReceipt}', [GoodsReceiptController::class, 'show'])->name('show');
+        Route::get('/{goodsReceipt}/koreksi', [GoodsReceiptController::class, 'edit'])->name('edit');
+        Route::put('/{goodsReceipt}', [GoodsReceiptController::class, 'update'])->name('update');
     });
 
     // Katalog Material (Publik / Buyer / Semua pengguna terautentikasi)
