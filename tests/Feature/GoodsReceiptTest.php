@@ -272,6 +272,52 @@ class GoodsReceiptTest extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_koreksi_keluar_toleransi_pada_po_selesai_ditolak_dan_pratinjau_selaras(): void
+    {
+        $shipment = $this->arrivedShipment();
+        $order = $shipment->purchaseOrder;
+        $initialDisputeCount = Dispute::query()->count();
+
+        $this->actingAs($this->buyer)->post(route('goods-receipts.store'), [
+            'shipments_manifests_id_shipment_manifest' => $shipment->id_shipment_manifest,
+            'berat_diterima_kg' => '2050.00',
+            'berat_ditolak_kg' => '0',
+            'kondisi' => 'Sesuai spesifikasi',
+        ])->assertRedirect();
+
+        $receipt = GoodsReceipt::query()
+            ->where('shipments_manifests_id_shipment_manifest', $shipment->id_shipment_manifest)
+            ->firstOrFail();
+
+        $this->assertSame('2050.00', $receipt->berat_diterima_kg);
+        $this->assertSame(ToleranceStatus::DALAM, $receipt->status_toleransi);
+        $this->assertSame(OrderStatus::SELESAI, $order->fresh()->status);
+
+        $editResponse = $this->actingAs($this->buyer)->get(route('goods-receipts.edit', $receipt));
+        $editResponse->assertOk()
+            ->assertSee('Order sudah berstatus Selesai dan tidak dapat diubah otomatis ke Sengketa lewat koreksi. Ajukan klaim melalui modul Sengketa.', false)
+            ->assertSee('isOrderCompleted', false)
+            ->assertSee("evalState === 'rejected_completed'", false);
+
+        $updateResponse = $this->actingAs($this->buyer)->put(route('goods-receipts.update', $receipt), [
+            'berat_diterima_kg' => '1850.00',
+            'berat_ditolak_kg' => '0',
+            'kondisi' => 'Sebagian ditolak',
+            'catatan' => 'Coba koreksi keluar toleransi setelah selesai.',
+        ]);
+
+        $updateResponse->assertSessionHasErrors('berat_diterima_kg');
+
+        $receipt->refresh();
+        $this->assertSame('2050.00', $receipt->berat_diterima_kg);
+        $this->assertSame(ToleranceStatus::DALAM, $receipt->status_toleransi);
+        $this->assertSame(OrderStatus::SELESAI, $order->fresh()->status);
+        $this->assertSame($initialDisputeCount, Dispute::query()->count());
+        $this->assertDatabaseMissing('disputes', [
+            'purchase_orders_id_purchase_order' => $order->id_purchase_order,
+        ]);
+    }
+
     public function test_isolasi_perusahaan_dan_otorisasi_peran(): void
     {
         $shipment = $this->arrivedShipment();
