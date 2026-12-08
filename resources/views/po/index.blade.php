@@ -9,8 +9,11 @@
 @endsection
 
 @section('content')
+    @php
+        $activeRole = auth()->user()?->activeRole();
+    @endphp
     <x-ui.page-header title="Purchase Order" subtitle="Kelola pesanan pembelian resmi, konfirmasi seller, dan reservasi stok material.">
-        @if (auth()->user()?->role === 'BUYER')
+        @if ($activeRole === 'BUYER')
             <x-slot:actions>
                 <x-ui.button href="{{ route('po.create') }}" variant="primary">
                     + Buat PO
@@ -72,10 +75,11 @@
             <x-slot:head>
                 <th class="px-4 py-3">No. PO</th>
                 <th class="px-4 py-3">Material</th>
-                <th class="px-4 py-3">{{ auth()->user()?->role === 'SELLER' ? 'Buyer' : 'Seller' }}</th>
+                <th class="px-4 py-3">{{ $activeRole === 'SELLER' ? 'Buyer' : 'Seller' }}</th>
                 <th class="px-4 py-3 text-right">Volume</th>
                 <th class="px-4 py-3 text-right">Harga Satuan</th>
                 <th class="px-4 py-3 text-right">Total Nominal</th>
+                <th class="px-4 py-3">Batas Konfirmasi</th>
                 <th class="px-4 py-3">Status</th>
                 <th class="px-4 py-3 text-right">Aksi</th>
             </x-slot:head>
@@ -84,6 +88,8 @@
                 @php
                     $listing = $order->rfqContract?->listing;
                     $statusValue = $order->status instanceof \App\Enums\OrderStatus ? $order->status->value : (string) $order->status;
+                    $deadline = $order->confirmationDeadline();
+                    $isOverdue = $order->isConfirmationOverdue();
                 @endphp
                 <tr class="border-t border-outline hover:bg-surface-container-lowest">
                     <td class="px-4 py-3 font-mono font-medium text-primary whitespace-nowrap">
@@ -96,7 +102,7 @@
                         @endif
                     </td>
                     <td class="px-4 py-3 text-body-sm text-on-surface">
-                        @if (auth()->user()?->role === 'SELLER')
+                        @if ($activeRole === 'SELLER')
                             {{ $order->buyer?->nama ?? '–' }}
                         @else
                             {{ $order->seller?->nama ?? '–' }}
@@ -111,20 +117,50 @@
                     <td class="px-4 py-3 text-right font-semibold text-primary tabular-nums whitespace-nowrap">
                         {{ \App\Support\Format::rupiah($order->totalNominal()) }}
                     </td>
+                    <td class="px-4 py-3 text-body-sm whitespace-nowrap">
+                        @if ($deadline)
+                            <span class="{{ $isOverdue ? 'font-medium text-error' : 'text-on-surface' }}">
+                                {{ \App\Support\Format::datetime($deadline) }}
+                            </span>
+                            @if ($isOverdue)
+                                <span class="block text-body-xs text-error">Melewati batas</span>
+                            @endif
+                        @else
+                            <span class="text-on-surface-muted">–</span>
+                        @endif
+                    </td>
                     <td class="px-4 py-3 whitespace-nowrap">
                         <x-ui.badge :variant="\App\Support\StatusMap::badge('purchase_orders.status', $statusValue)">
                             {{ \App\Support\StatusMap::label('purchase_orders.status', $statusValue) }}
                         </x-ui.badge>
                     </td>
                     <td class="px-4 py-3 text-right whitespace-nowrap">
-                        <x-ui.button href="{{ route('po.show', $order) }}" variant="secondary" size="sm">
-                            Lihat
-                        </x-ui.button>
+                        <div class="inline-flex items-center justify-end gap-3">
+                            <x-ui.button href="{{ route('po.show', $order) }}" variant="secondary">
+                                Lihat
+                            </x-ui.button>
+                            @can('delete', $order)
+                                <form method="POST" action="{{ route('po.destroy', $order) }}" class="inline" onsubmit="return confirm('Hapus draf {{ $order->formattedNumber() }}?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-ui.button type="submit" variant="text-danger">
+                                        Hapus Draf
+                                    </x-ui.button>
+                                </form>
+                            @elseif (auth()->user()?->can('cancel', $order) && $order->canBeCancelled())
+                                <form method="POST" action="{{ route('po.cancel', $order) }}" class="inline" onsubmit="return confirm('Batalkan {{ $order->formattedNumber() }}?')">
+                                    @csrf
+                                    <x-ui.button type="submit" variant="text-danger">
+                                        Batalkan
+                                    </x-ui.button>
+                                </form>
+                            @endcan
+                        </div>
                     </td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="8" class="px-4 py-12 text-center text-on-surface-muted">
+                    <td colspan="9" class="px-4 py-12 text-center text-on-surface-muted">
                         Tidak ada data Purchase Order yang cocok dengan kriteria filter.
                     </td>
                 </tr>
