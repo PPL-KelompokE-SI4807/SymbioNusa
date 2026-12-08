@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PaymentVerificationStatus;
 use App\Http\Requests\IndexSellerInvoiceRequest;
 use App\Http\Requests\StoreInvoiceRequest;
 use App\Models\Invoice;
@@ -36,6 +37,26 @@ class InvoiceController extends Controller
             'buyerFilter' => $buyer,
             'periodFilter' => $period,
             'canOpenPaymentQueue' => $seller->role === 'SELLER',
+        ]);
+    }
+
+    public function buyerIndex(Request $request): View
+    {
+        Gate::authorize('viewBuyerList', Invoice::class);
+
+        $buyer = $request->user();
+        $invoices = Invoice::query()
+            ->whereHas('purchaseOrder', fn ($po) => $po->where('companies_id_buyer', $buyer->id_company))
+            ->with(['purchaseOrder.seller', 'latestPayment'])
+            ->withExists(['payments as has_valid_payment' => fn ($payment) => $payment
+                ->where('status_verifikasi', PaymentVerificationStatus::VALID->value)])
+            ->orderByDesc('id_invoice')
+            ->paginate(20);
+
+        return view('invoices.buyer-index', [
+            'invoices' => $invoices,
+            'canOpenPayments' => $buyer->role === 'BUYER',
+            'today' => today('Asia/Jakarta')->toDateString(),
         ]);
     }
 

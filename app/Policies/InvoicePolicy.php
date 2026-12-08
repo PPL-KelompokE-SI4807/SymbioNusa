@@ -16,6 +16,11 @@ class InvoicePolicy
             && in_array($user->activeRole(), ['SELLER', 'BUYER'], true);
     }
 
+    public function viewBuyerList(User $user): bool
+    {
+        return $this->viewAny($user) && $user->activeRole() === 'BUYER';
+    }
+
     public function view(User $user, Invoice $invoice): bool
     {
         if (! $this->viewAny($user)) {

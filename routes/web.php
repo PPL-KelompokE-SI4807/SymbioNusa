@@ -107,6 +107,10 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{invoice}', [InvoiceController::class, 'show'])->name('show');
     });
 
+    Route::prefix('buyer/invoices')->name('buyer.invoices.')->group(function () {
+        Route::get('/daftar', [InvoiceController::class, 'buyerIndex'])->name('manage');
+    });
+
     // PBI-07: Verifikasi Pembayaran (Buyer & Seller)
     Route::prefix('buyer/invoices')->name('buyer.invoices.')->group(function () {
         Route::get('/', [PaymentController::class, 'buyerInvoices'])->name('index');
