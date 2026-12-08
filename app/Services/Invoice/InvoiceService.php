@@ -10,8 +10,10 @@ use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Services\Notification\NotificationService;
 use App\Services\OrderStateMachine;
+use App\Support\Format;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use DomainException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -46,9 +48,7 @@ class InvoiceService
                         ]);
                     }
 
-                    $total = BigDecimal::of($lockedPo->volume_kg)
-                        ->multipliedBy($lockedPo->harga_per_kg)
-                        ->toScale(2, RoundingMode::HalfUp);
+                    $total = $this->calculateTotal($lockedPo);
 
                     if ($total->isGreaterThan('9999999999.99')) {
                         throw ValidationException::withMessages([
@@ -70,6 +70,10 @@ class InvoiceService
 
                     return $invoice;
                 }, attempts: 3);
+            } catch (DomainException $exception) {
+                throw ValidationException::withMessages([
+                    'purchase_orders_id_purchase_order' => $exception->getMessage(),
+                ]);
             } catch (UniqueConstraintViolationException $exception) {
                 if (! str_contains((string) ($exception->errorInfo[2] ?? ''), 'nomor_UNIQUE')) {
                     throw $exception;
@@ -130,6 +134,57 @@ class InvoiceService
 
             return $lockedInvoice;
         }, attempts: 3);
+    }
+
+    /**
+     * @return array{
+     *     orders: array<int, array{number: string, buyer: string, material: string, volume: string, price: string, total: string}>,
+     *     preview: ?string,
+     *     issuedOn: string,
+     *     dueOn: string,
+     * }
+     */
+    public function formData(User $seller): array
+    {
+        $orders = PurchaseOrder::query()
+            ->where('companies_id_seller', $seller->id_company)
+            ->where('status', OrderStatus::LOLOS_INSPEKSI->value)
+            ->doesntHave('invoice')
+            ->with(['buyer', 'rfqContract.listing'])
+            ->orderByDesc('id_purchase_order')
+            ->get()
+            ->mapWithKeys(fn (PurchaseOrder $po): array => [
+                $po->id_purchase_order => [
+                    'number' => $po->formattedNumber(),
+                    'buyer' => $po->buyer->nama ?? '–',
+                    'material' => $po->rfqContract->listing->judul ?? '–',
+                    'volume' => Format::number($po->volume_kg, 2).' kg',
+                    'price' => 'Rp '.Format::number($po->harga_per_kg, 2),
+                    'total' => 'Rp '.Format::number((string) $this->calculateTotal($po), 2),
+                ],
+            ])->all();
+
+        $issuedAt = now('Asia/Jakarta')->toImmutable();
+
+        try {
+            $preview = $this->numbers->next($issuedAt);
+        } catch (DomainException) {
+            $preview = null;
+        }
+
+        return [
+            'orders' => $orders,
+            'preview' => $preview,
+            'issuedOn' => Format::date($issuedAt),
+            'dueOn' => Format::date($issuedAt->addDays(3)),
+        ];
+    }
+
+    private function calculateTotal(PurchaseOrder $po): BigDecimal
+    {
+        return BigDecimal::of($po->volume_kg)
+            ->multipliedBy($po->harga_per_kg)
+            ->toScale(2, RoundingMode::HalfUp);
     }
 
     private function notifyBuyer(PurchaseOrder $po, Invoice $invoice): void

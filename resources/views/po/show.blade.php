@@ -46,7 +46,12 @@
                 oleh <strong>{{ $po->buyer?->nama ?? 'Buyer' }}</strong>.
             </p>
         </div>
-        <div>
+        <div class="flex flex-wrap gap-2">
+            @if ($statusValue === 'LOLOS_INSPEKSI' && $user?->can('create', [\App\Models\Invoice::class, $po]))
+                <x-ui.button :href="route('seller.invoices.create', ['po' => $po->id_purchase_order])">
+                    Terbitkan Invoice
+                </x-ui.button>
+            @endif
             <x-ui.button href="{{ route('po.index') }}" variant="secondary">
                 &larr; Kembali
             </x-ui.button>

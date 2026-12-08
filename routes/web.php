@@ -12,6 +12,7 @@ use App\Http\Controllers\DemandRequestController;
 use App\Http\Controllers\DocumentVerificationController;
 use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\InspectorProfileController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RfqController;
@@ -93,6 +94,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{po}/confirm', [PurchaseOrderController::class, 'confirm'])->name('confirm')->middleware('company.verified');
         Route::post('/{po}/reject', [PurchaseOrderController::class, 'reject'])->name('reject');
         Route::post('/{po}/cancel', [PurchaseOrderController::class, 'cancel'])->name('cancel');
+    });
+
+    // PBI-06 (SYM-10): penerbitan invoice
+    Route::prefix('seller/invoices')->name('seller.invoices.')->group(function () {
+        Route::get('/terbitkan', [InvoiceController::class, 'create'])->name('create');
+        Route::post('/terbitkan', [InvoiceController::class, 'store'])->name('store');
     });
 
     // PBI-07: Verifikasi Pembayaran (Buyer & Seller)
