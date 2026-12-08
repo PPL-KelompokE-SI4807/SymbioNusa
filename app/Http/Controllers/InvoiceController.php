@@ -23,6 +23,15 @@ class InvoiceController extends Controller
         ]);
     }
 
+    public function show(Invoice $invoice): View
+    {
+        Gate::authorize('view', $invoice);
+
+        $invoice->load(['purchaseOrder.buyer', 'purchaseOrder.seller', 'purchaseOrder.rfqContract.listing', 'purchaseOrder.invoiceIssuance']);
+
+        return view('invoices.show', ['invoice' => $invoice, 'po' => $invoice->purchaseOrder]);
+    }
+
     public function store(StoreInvoiceRequest $request, InvoiceService $service): RedirectResponse
     {
         $po = PurchaseOrder::query()->findOrFail($request->integer('purchase_orders_id_purchase_order'));

@@ -47,7 +47,11 @@
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
-            @if ($statusValue === 'LOLOS_INSPEKSI' && $user?->can('create', [\App\Models\Invoice::class, $po]))
+            @if ($po->invoice && $user?->can('view', $po->invoice))
+                <x-ui.button :href="route('invoices.show', $po->invoice)">
+                    Lihat Invoice
+                </x-ui.button>
+            @elseif ($statusValue === 'LOLOS_INSPEKSI' && $user?->can('create', [\App\Models\Invoice::class, $po]))
                 <x-ui.button :href="route('seller.invoices.create', ['po' => $po->id_purchase_order])">
                     Terbitkan Invoice
                 </x-ui.button>
