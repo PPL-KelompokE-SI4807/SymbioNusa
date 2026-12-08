@@ -307,7 +307,9 @@
                         </div>
                     @endif
 
-                    @if ($isConfirmationOverdue)
+                    @if ($confirmationDeadline === null)
+                        <p class="text-body-sm text-error">Waktu pengiriman PO belum tercatat. Hubungi admin untuk verifikasi.</p>
+                    @elseif ($isConfirmationOverdue)
                         <p class="text-body-sm text-error">Batas waktu telah lewat. Seller tidak dapat mengonfirmasi atau menolak PO ini.</p>
                     @else
                         <div class="mb-4 rounded-md bg-info-container p-3.5 text-body-sm text-on-info-container">

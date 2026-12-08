@@ -217,12 +217,14 @@ class PurchaseOrderTest extends TestCase
      */
     public function test_seller_mengonfirmasi_po_dan_stok_listing_direservasi(): void
     {
-        $po = PurchaseOrder::factory()->menungguKonfirmasi()->create([
+        $po = PurchaseOrder::factory()->create([
+            'status' => OrderStatus::DRAFT,
             'volume_kg' => '2500.00',
             'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
             'companies_id_seller' => $this->sellerCompany->id_company,
             'companies_id_buyer' => $this->buyerCompany->id_company,
         ]);
+        OrderStateMachine::transition($po, OrderStatus::MENUNGGU_KONFIRMASI, $this->buyer);
 
         $stokAwal = (float) $this->listing->stok_kg; // 10000.00
 
@@ -257,12 +259,14 @@ class PurchaseOrderTest extends TestCase
         $this->listing->stok_kg = 1000.00;
         $this->listing->save();
 
-        $po = PurchaseOrder::factory()->menungguKonfirmasi()->create([
+        $po = PurchaseOrder::factory()->create([
+            'status' => OrderStatus::DRAFT,
             'volume_kg' => '2000.00', // Butuh 2.000 kg
             'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
             'companies_id_seller' => $this->sellerCompany->id_company,
             'companies_id_buyer' => $this->buyerCompany->id_company,
         ]);
+        OrderStateMachine::transition($po, OrderStatus::MENUNGGU_KONFIRMASI, $this->buyer);
 
         $response = $this->actingAs($this->seller)->post(route('po.confirm', $po));
         $response->assertSessionHasErrors('stok');
@@ -280,11 +284,13 @@ class PurchaseOrderTest extends TestCase
      */
     public function test_seller_dapat_menolak_po_dengan_alasan_wajib(): void
     {
-        $po = PurchaseOrder::factory()->menungguKonfirmasi()->create([
+        $po = PurchaseOrder::factory()->create([
+            'status' => OrderStatus::DRAFT,
             'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
             'companies_id_seller' => $this->sellerCompany->id_company,
             'companies_id_buyer' => $this->buyerCompany->id_company,
         ]);
+        OrderStateMachine::transition($po, OrderStatus::MENUNGGU_KONFIRMASI, $this->buyer);
 
         // Coba tolak tanpa alasan -> gagal validasi
         $responseEmpty = $this->actingAs($this->seller)->post(route('po.reject', $po), [
@@ -604,6 +610,46 @@ class PurchaseOrderTest extends TestCase
             'tolak sebelum tenggat' => ['reject', 47, OrderStatus::DITOLAK],
             'konfirmasi lewat tenggat' => ['confirm', 49, OrderStatus::MENUNGGU_KONFIRMASI],
             'tolak lewat tenggat' => ['reject', 49, OrderStatus::MENUNGGU_KONFIRMASI],
+        ];
+    }
+
+    #[DataProvider('missingSentTimeCases')]
+    public function test_respons_seller_ditolak_jika_waktu_kirim_belum_tercatat(bool $hasHistory): void
+    {
+        $po = $this->sendPurchaseOrder();
+        $sentHistory = $po->statusHistory()->where('ke', OrderStatus::MENUNGGU_KONFIRMASI->value);
+
+        if ($hasHistory) {
+            $sentHistory->update(['waktu' => null]);
+        } else {
+            $sentHistory->delete();
+        }
+
+        $historyBefore = $po->statusHistory()->get()->toArray();
+        $stockBefore = $this->listing->refresh()->stok_kg;
+        $message = 'Waktu pengiriman PO belum tercatat. Hubungi admin untuk verifikasi.';
+
+        $this->actingAs($this->seller)->get(route('po.show', $po))
+            ->assertOk()
+            ->assertSee($message)
+            ->assertDontSee(route('po.confirm', $po))
+            ->assertDontSee(route('po.reject', $po));
+
+        foreach (['confirm', 'reject'] as $action) {
+            $this->post(route('po.'.$action, $po), ['alasan_penolakan' => 'Material tidak tersedia.'])
+                ->assertSessionHasErrors(['status' => $message]);
+
+            $this->assertSame(OrderStatus::MENUNGGU_KONFIRMASI, $po->refresh()->status);
+            $this->assertSame($stockBefore, $this->listing->refresh()->stok_kg);
+            $this->assertSame($historyBefore, $po->statusHistory()->get()->toArray());
+        }
+    }
+
+    public static function missingSentTimeCases(): array
+    {
+        return [
+            'timestamp kosong' => [true],
+            'riwayat pengiriman tidak ada' => [false],
         ];
     }
 

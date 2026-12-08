@@ -31,3 +31,10 @@ Tegakkan tenggat aksi Seller, cegah konfirmasi dari objek PO lama setelah pembat
 - Buyer seeder menghapus draf PO-0005 dari kartu. Seller seeder mengonfirmasi PO-0006 sebelum tenggat dan mereservasi 1.000 kg. Buyer membatalkan PO-0006 dari detail dan riwayat mencatat pengembalian 1.000 kg.
 - Penolakan setelah tenggat, 403 untuk draf perusahaan lain, larangan pembatalan saat inspeksi, dan pengembalian stok tepat satu kali diperiksa lewat PHPUnit. Skenario ini belum diulang manual.
 - Keputusan PM untuk PO tanpa riwayat masuk Menunggu Konfirmasi masih terbuka pada thread tenggat.
+
+## Keputusan PM dan validasi final
+
+- [Keputusan Mayhesa](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/pull/27#discussion_r4841472264): Seller tidak dapat merespons tanpa waktu kirim terverifikasi. Waktu asli harus diverifikasi sebelum riwayat dipulihkan; data tanpa bukti dieskalasikan kepada PM.
+- Server menolak kedua aksi dan detail Seller menampilkan arahan verifikasi. Tes memeriksa riwayat hilang dan waktu kosong, termasuk status, stok, dan riwayat yang tetap sama.
+- Tiga fixture tes alur normal sebelumnya langsung membuat PO Menunggu Konfirmasi tanpa riwayat. Fixture sekarang menggunakan transisi Draf ke Menunggu Konfirmasi agar tes tetap menguji jalur yang dimaksud.
+- Validasi akhir: grup SYM-9 22 tes / 155 assertion, suite penuh 203 tes / 955 assertion. Pint, Larastan, dan build lulus.

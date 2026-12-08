@@ -290,7 +290,15 @@ class PoService
             ]);
         }
 
-        if ($lockedPo->isConfirmationOverdue()) {
+        $deadline = $lockedPo->confirmationDeadline();
+
+        if ($deadline === null) {
+            throw ValidationException::withMessages([
+                'status' => 'Waktu pengiriman PO belum tercatat. Hubungi admin untuk verifikasi.',
+            ]);
+        }
+
+        if ($deadline->isPast()) {
             throw ValidationException::withMessages([
                 'status' => 'Batas waktu untuk mengonfirmasi atau menolak PO telah lewat.',
             ]);
