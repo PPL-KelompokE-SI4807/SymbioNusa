@@ -3,6 +3,7 @@
 {{-- SCREENS 25 · Form Penerimaan Barang & Koreksi 24 Jam (PBI-12 / SYM-16), Kaca. --}}
 
 @php
+    use App\Enums\OrderStatus;
     use App\Support\Format;
 
     $isEdit = $receipt !== null;
@@ -35,6 +36,7 @@
             'requiresMoisture' => $maxMoisture !== null,
             'maxMoisture' => $maxMoisture,
             'maxMoistureLabel' => $maxMoisture !== null ? Format::number($maxMoisture, 2).'%' : null,
+            'isOrderCompleted' => $po->status === OrderStatus::SELESAI,
         ]];
     });
 
@@ -89,6 +91,7 @@
              x-data="{
                 shipments: @js($shipmentData),
                 shipmentId: @js((string) $selectedShipmentId),
+                isEdit: @js($isEdit),
                 accepted: @js($acceptedInit !== null ? (string) $acceptedInit : ''),
                 rejected: @js($rejectedInit !== null ? (string) $rejectedInit : '0'),
                 moisture: @js($moistureInit !== null ? (string) $moistureInit : ''),
@@ -103,9 +106,18 @@
                     const m = parseFloat(this.moisture);
                     return ! isNaN(m) && m <= this.s.maxMoisture;
                 },
+                get completedOutOfTolerance() {
+                    if (! this.isEdit || ! this.s || ! this.s.isOrderCompleted) return false;
+                    if (this.accepted === '' || isNaN(parseFloat(this.accepted)) || this.overShipped) return false;
+                    if (this.s.requiresMoisture && (this.moisture === '' || isNaN(parseFloat(this.moisture)))) {
+                        return ! this.weightOk;
+                    }
+                    return ! (this.weightOk && this.moistureOk);
+                },
                 get evalState() {
                     if (! this.s || this.accepted === '' || isNaN(parseFloat(this.accepted))) return 'empty';
                     if (this.overShipped) return 'invalid_total';
+                    if (this.completedOutOfTolerance) return 'rejected_completed';
                     if (this.s.requiresMoisture && (this.moisture === '' || isNaN(parseFloat(this.moisture)))) return 'need_moisture';
                     return (this.weightOk && this.moistureOk) ? 'dalam' : 'di_luar';
                 },
@@ -223,9 +235,13 @@
                         <x-ui.textarea id="catatan" name="catatan" rows="3" maxlength="255">{{ old('catatan', $receipt?->catatan) }}</x-ui.textarea>
                     </x-ui.field>
 
+                    <div x-show="completedOutOfTolerance" x-cloak>
+                        <x-ui.alert variant="danger">Koreksi ditolak — Order sudah berstatus Selesai dan tidak dapat diubah otomatis ke Sengketa lewat koreksi. Ajukan klaim melalui modul Sengketa.</x-ui.alert>
+                    </div>
+
                     <div class="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
                         <x-ui.button variant="text" :href="$isEdit ? route('goods-receipts.show', $receipt) : route('goods-receipts.index')">Batal</x-ui.button>
-                        <x-ui.button type="submit" x-bind:disabled="overShipped">
+                        <x-ui.button type="submit" x-bind:disabled="overShipped || completedOutOfTolerance">
                             <x-ui.icon name="check" class="size-[18px]" />
                             {{ $isEdit ? 'Simpan koreksi' : 'Konfirmasi penerimaan' }}
                         </x-ui.button>
@@ -248,12 +264,22 @@
                             <x-ui.alert variant="danger">Total berat diterima + ditolak melebihi batas pengiriman.</x-ui.alert>
                         </template>
 
+                        <template x-if="evalState === 'rejected_completed'">
+                            <x-ui.alert variant="danger">Di luar toleransi — Koreksi ditolak. Order sudah berstatus <strong>Selesai</strong> dan tidak dapat diubah otomatis ke Sengketa lewat koreksi. Ajukan klaim melalui modul Sengketa.</x-ui.alert>
+                        </template>
+
                         <template x-if="evalState === 'dalam'">
-                            <x-ui.alert variant="success">Dalam toleransi — Order akan otomatis berstatus <strong>Selesai</strong>.</x-ui.alert>
+                            <x-ui.alert variant="success">
+                                <span x-show="isEdit && s?.isOrderCompleted">Dalam toleransi — Order tetap berstatus <strong>Selesai</strong>.</span>
+                                <span x-show="! isEdit || ! s?.isOrderCompleted">Dalam toleransi — Order akan otomatis berstatus <strong>Selesai</strong>.</span>
+                            </x-ui.alert>
                         </template>
 
                         <template x-if="evalState === 'di_luar'">
-                            <x-ui.alert variant="danger">Di luar toleransi — Order masuk ke <strong>Sengketa</strong> dan tiket sengketa dibuka otomatis.</x-ui.alert>
+                            <x-ui.alert variant="danger">
+                                <span x-show="isEdit && ! s?.isOrderCompleted">Di luar toleransi — Order tetap berstatus <strong>Sengketa</strong> dan tiket sengketa diperbarui.</span>
+                                <span x-show="! isEdit">Di luar toleransi — Order masuk ke <strong>Sengketa</strong> dan tiket sengketa dibuka otomatis.</span>
+                            </x-ui.alert>
                         </template>
 
                         <dl class="space-y-2 border-t border-line pt-3 text-body-md" x-show="s" x-cloak>
@@ -282,7 +308,7 @@
                 </x-ui.card>
 
                 <x-ui.card title="Ketentuan koreksi" data-rise style="--i: 2">
-                    <p class="text-body-md text-on-surface-muted">Koreksi data penerimaan hanya diizinkan dalam <strong>24 jam</strong> sejak pencatatan awal dan selama belum ada putusan sengketa dari Admin.</p>
+                    <p class="text-body-md text-on-surface-muted">Koreksi data penerimaan hanya diizinkan dalam <strong>24 jam</strong> sejak pencatatan awal dan selama belum ada putusan sengketa dari Admin. Untuk order berstatus <strong>Selesai</strong>, hasil koreksi harus tetap berada dalam batas toleransi.</p>
                 </x-ui.card>
             </div>
         </div>
