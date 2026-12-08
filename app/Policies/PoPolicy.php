@@ -12,8 +12,10 @@ class PoPolicy
      */
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, ['BUYER', 'SELLER', 'ADMIN'], true)
-            && ($user->role === 'ADMIN' || $user->id_company !== null);
+        $role = $user->activeRole();
+
+        return in_array($role, ['BUYER', 'SELLER', 'ADMIN'], true)
+            && ($role === 'ADMIN' || $user->id_company !== null);
     }
 
     /**
@@ -21,7 +23,7 @@ class PoPolicy
      */
     public function view(User $user, PurchaseOrder $po): bool
     {
-        if ($user->role === 'ADMIN') {
+        if ($user->activeRole() === 'ADMIN') {
             return true;
         }
 
@@ -38,7 +40,7 @@ class PoPolicy
      */
     public function create(User $user): bool
     {
-        return $user->role === 'BUYER'
+        return $user->activeRole() === 'BUYER'
             && $user->id_company !== null
             && $user->status === 'AKTIF';
     }
@@ -48,8 +50,21 @@ class PoPolicy
      */
     public function send(User $user, PurchaseOrder $po): bool
     {
-        return (int) $user->id_company === (int) $po->companies_id_buyer
-            && $user->role === 'BUYER';
+        return $user->id_company !== null
+            && (int) $user->id_company === (int) $po->companies_id_buyer
+            && $user->activeRole() === 'BUYER';
+    }
+
+    /**
+     * Memeriksa apakah pengguna adalah Buyer pemilik PO berstatus Draf yang dapat dihapus.
+     */
+    public function delete(User $user, PurchaseOrder $po): bool
+    {
+        return $user->activeRole() === 'BUYER'
+            && $user->status === 'AKTIF'
+            && $user->id_company !== null
+            && (int) $user->id_company === (int) $po->companies_id_buyer
+            && $po->canBeDeleted();
     }
 
     /**
@@ -57,8 +72,9 @@ class PoPolicy
      */
     public function confirm(User $user, PurchaseOrder $po): bool
     {
-        return (int) $user->id_company === (int) $po->companies_id_seller
-            && $user->role === 'SELLER';
+        return $user->id_company !== null
+            && (int) $user->id_company === (int) $po->companies_id_seller
+            && $user->activeRole() === 'SELLER';
     }
 
     /**
@@ -66,8 +82,9 @@ class PoPolicy
      */
     public function reject(User $user, PurchaseOrder $po): bool
     {
-        return (int) $user->id_company === (int) $po->companies_id_seller
-            && $user->role === 'SELLER';
+        return $user->id_company !== null
+            && (int) $user->id_company === (int) $po->companies_id_seller
+            && $user->activeRole() === 'SELLER';
     }
 
     /**
@@ -75,7 +92,12 @@ class PoPolicy
      */
     public function cancel(User $user, PurchaseOrder $po): bool
     {
-        return (int) $user->id_company === (int) $po->companies_id_buyer
-            || $user->role === 'ADMIN';
+        if ($user->activeRole() === 'ADMIN') {
+            return true;
+        }
+
+        return $user->activeRole() === 'BUYER'
+            && $user->id_company !== null
+            && (int) $user->id_company === (int) $po->companies_id_buyer;
     }
 }

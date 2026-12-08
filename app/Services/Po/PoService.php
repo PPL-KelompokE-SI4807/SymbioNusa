@@ -44,7 +44,7 @@ class PoService
             ]);
         }
 
-        if ($rfq->companies_id_company !== $buyer->id_company) {
+        if ((int) $rfq->companies_id_company !== (int) $buyer->id_company) {
             throw ValidationException::withMessages([
                 'rfq_contracts_id_rfq_contract' => 'Anda tidak memiliki hak untuk membuat PO dari kontrak RFQ ini.',
             ]);
@@ -142,7 +142,7 @@ class PoService
      */
     public function sendToSeller(PurchaseOrder $po, User $buyer): PurchaseOrder
     {
-        if ($po->companies_id_buyer !== $buyer->id_company) {
+        if ($buyer->activeRole() !== 'BUYER' || (int) $po->companies_id_buyer !== (int) $buyer->id_company) {
             throw ValidationException::withMessages([
                 'authorization' => 'Anda tidak memiliki hak akses untuk mengirim PO ini.',
             ]);
@@ -163,13 +163,55 @@ class PoService
     }
 
     /**
+     * Hapus Purchase Order yang masih berstatus Draf beserta riwayat status awalnya.
+     *
+     * @throws ValidationException
+     */
+    public function deleteDraft(PurchaseOrder $po, User $buyer): void
+    {
+        if ($buyer->activeRole() !== 'BUYER' || ! $buyer->id_company || (int) $po->companies_id_buyer !== (int) $buyer->id_company) {
+            throw ValidationException::withMessages([
+                'authorization' => 'Anda tidak memiliki hak akses untuk menghapus draf PO ini.',
+            ]);
+        }
+
+        DB::transaction(function () use ($po): void {
+            /** @var PurchaseOrder|null $lockedPo */
+            $lockedPo = PurchaseOrder::where('id_purchase_order', $po->id_purchase_order)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedPo || ! $lockedPo->canBeDeleted()) {
+                throw ValidationException::withMessages([
+                    'status' => 'Hanya Purchase Order berstatus Draf yang dapat dihapus.',
+                ]);
+            }
+
+            if (
+                $lockedPo->invoices()->exists()
+                || $lockedPo->inspections()->exists()
+                || $lockedPo->documentVerifications()->exists()
+                || $lockedPo->disputes()->exists()
+                || $lockedPo->impactLogs()->exists()
+            ) {
+                throw ValidationException::withMessages([
+                    'status' => 'Draf Purchase Order yang sudah memiliki relasi transaksi tidak dapat dihapus.',
+                ]);
+            }
+
+            $lockedPo->statusHistory()->delete();
+            $lockedPo->delete();
+        });
+    }
+
+    /**
      * Konfirmasi PO oleh Seller dengan reservasi stok listing secara atomik (lockForUpdate).
      *
      * @throws ValidationException
      */
     public function confirmPo(PurchaseOrder $po, User $seller): PurchaseOrder
     {
-        if ($po->companies_id_seller !== $seller->id_company) {
+        if ($seller->activeRole() !== 'SELLER' || (int) $po->companies_id_seller !== (int) $seller->id_company) {
             throw ValidationException::withMessages([
                 'authorization' => 'Anda tidak memiliki hak akses untuk mengonfirmasi PO ini.',
             ]);
@@ -232,7 +274,7 @@ class PoService
      */
     public function rejectPo(PurchaseOrder $po, User $seller, string $reason): PurchaseOrder
     {
-        if ($po->companies_id_seller !== $seller->id_company) {
+        if ($seller->activeRole() !== 'SELLER' || (int) $po->companies_id_seller !== (int) $seller->id_company) {
             throw ValidationException::withMessages([
                 'authorization' => 'Anda tidak memiliki hak akses untuk menolak PO ini.',
             ]);
@@ -260,31 +302,69 @@ class PoService
     }
 
     /**
-     * Batalkan PO oleh Buyer (hanya diizinkan jika status DRAFT atau MENUNGGU_KONFIRMASI).
+     * Batalkan PO sebelum inspeksi dimulai (DRAFT, MENUNGGU_KONFIRMASI, atau DIKONFIRMASI tanpa inspeksi aktif).
+     * Bila PO sudah berstatus DIKONFIRMASI, stok listing yang tereservasi dikembalikan secara atomik.
      *
      * @throws ValidationException
      */
-    public function cancelPo(PurchaseOrder $po, User $buyer, ?string $reason = null): PurchaseOrder
+    public function cancelPo(PurchaseOrder $po, User $actor, ?string $reason = null): PurchaseOrder
     {
-        if ($po->companies_id_buyer !== $buyer->id_company) {
+        $isAdmin = $actor->activeRole() === 'ADMIN';
+        $isBuyerOwner = $actor->activeRole() === 'BUYER'
+            && $actor->id_company !== null
+            && (int) $po->companies_id_buyer === (int) $actor->id_company;
+
+        if (! $isAdmin && ! $isBuyerOwner) {
             throw ValidationException::withMessages([
                 'authorization' => 'Anda tidak memiliki hak akses untuk membatalkan PO ini.',
             ]);
         }
 
-        if (! $po->canBeCancelled()) {
-            throw ValidationException::withMessages([
-                'status' => 'PO tidak dapat dibatalkan pada status saat ini.',
-            ]);
-        }
+        return DB::transaction(function () use ($po, $actor, $reason, $isAdmin): PurchaseOrder {
+            /** @var PurchaseOrder $lockedPo */
+            $lockedPo = PurchaseOrder::with('rfqContract')
+                ->where('id_purchase_order', $po->id_purchase_order)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $alasan = $reason ? trim($reason) : 'PO dibatalkan oleh Buyer sebelum konfirmasi.';
+            if (! $lockedPo->canBeCancelled()) {
+                throw ValidationException::withMessages([
+                    'status' => 'PO tidak dapat dibatalkan setelah inspeksi dimulai atau pada status saat ini.',
+                ]);
+            }
 
-        return OrderStateMachine::transition(
-            $po,
-            OrderStatus::DIBATALKAN,
-            $buyer,
-            $alasan
-        );
+            $wasConfirmed = $lockedPo->status === OrderStatus::DIKONFIRMASI;
+
+            if ($wasConfirmed) {
+                $listingId = $lockedPo->rfqContract?->listings_id_listings;
+                if ($listingId) {
+                    /** @var Listing|null $listing */
+                    $listing = Listing::where('id_listings', $listingId)->lockForUpdate()->first();
+                    if ($listing) {
+                        $listing->stok_kg = (float) round((float) $listing->stok_kg + (float) $lockedPo->volume_kg, 2);
+                        $listing->save();
+                    }
+                }
+            }
+
+            $cleanReason = $reason !== null ? trim($reason) : '';
+            if ($wasConfirmed) {
+                $stockNote = 'Stok sebesar '.Format::kg($lockedPo->volume_kg).' dikembalikan ke listing.';
+                $alasan = $cleanReason !== ''
+                    ? $cleanReason.' ('.$stockNote.')'
+                    : 'PO dibatalkan sebelum inspeksi dimulai. '.$stockNote;
+            } else {
+                $alasan = $cleanReason !== ''
+                    ? $cleanReason
+                    : ($isAdmin ? 'PO dibatalkan oleh Admin sebelum inspeksi dimulai.' : 'PO dibatalkan oleh Buyer sebelum konfirmasi.');
+            }
+
+            return OrderStateMachine::transition(
+                $lockedPo,
+                OrderStatus::DIBATALKAN,
+                $actor,
+                $alasan
+            );
+        });
     }
 }
