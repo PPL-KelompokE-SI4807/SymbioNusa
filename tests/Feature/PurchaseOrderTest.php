@@ -6,12 +6,14 @@ use App\Enums\OrderStatus;
 use App\Enums\RfqStatus;
 use App\Models\Category;
 use App\Models\Company;
+use App\Models\Inspection;
 use App\Models\Listing;
 use App\Models\PurchaseOrder;
 use App\Models\RfqContract;
 use App\Models\RfqOffer;
 use App\Models\User;
 use App\Services\OrderStateMachine;
+use App\Support\Format;
 use DomainException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use PHPUnit\Framework\Attributes\Group;
@@ -379,5 +381,188 @@ class PurchaseOrderTest extends TestCase
         $responseTitle = $this->actingAs($this->buyer)->get(route('po.index', ['q' => 'Perca Katun']));
         $responseTitle->assertOk();
         $responseTitle->assertSee($formatted);
+    }
+
+    /**
+     * Hapus Draf PO: Buyer pemilik dapat menghapus PO berstatus DRAFT beserta riwayat awalnya.
+     */
+    public function test_buyer_dapat_menghapus_draf_po_dan_membuat_po_baru_dari_rfq(): void
+    {
+        $this->actingAs($this->buyer)->post(route('po.store'), [
+            'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
+            'action' => 'draft',
+        ]);
+
+        $po = PurchaseOrder::where('rfq_contracts_id_rfq_contract', $this->agreedRfq->id_rfq_contract)->firstOrFail();
+        $poId = $po->id_purchase_order;
+
+        $response = $this->actingAs($this->buyer)->delete(route('po.destroy', $po));
+        $response->assertRedirect(route('po.index'));
+        $response->assertSessionHas('status');
+
+        $this->assertDatabaseMissing('purchase_orders', ['id_purchase_order' => $poId]);
+        $this->assertDatabaseMissing('order_status_history', ['purchase_orders_id_purchase_order' => $poId]);
+
+        // RFQ kembali tersedia untuk dibuatkan PO baru
+        $this->actingAs($this->buyer)->post(route('po.store'), [
+            'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
+            'action' => 'draft',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('purchase_orders', [
+            'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
+            'status' => OrderStatus::DRAFT->value,
+        ]);
+    }
+
+    /**
+     * Hapus Draf PO: PO non-draf atau pihak lain ditolak (HTTP 403).
+     */
+    public function test_tidak_dapat_menghapus_po_bukan_draf_atau_milik_pihak_lain(): void
+    {
+        $draftPo = PurchaseOrder::factory()->draft()->create([
+            'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
+            'companies_id_seller' => $this->sellerCompany->id_company,
+            'companies_id_buyer' => $this->buyerCompany->id_company,
+        ]);
+
+        // Seller dan pihak luar dilarang menghapus draf milik Buyer
+        $this->actingAs($this->seller)->delete(route('po.destroy', $draftPo))->assertForbidden();
+        $this->actingAs($this->otherUser)->delete(route('po.destroy', $draftPo))->assertForbidden();
+
+        // Kirim PO menjadi MENUNGGU_KONFIRMASI -> Buyer tidak lagi boleh menghapusnya
+        $this->actingAs($this->buyer)->post(route('po.send', $draftPo));
+        $this->actingAs($this->buyer)->delete(route('po.destroy', $draftPo))->assertForbidden();
+
+        $this->assertDatabaseHas('purchase_orders', ['id_purchase_order' => $draftPo->id_purchase_order]);
+    }
+
+    /**
+     * Pembatalan sebelum inspeksi: PO berstatus DIKONFIRMASI dapat dibatalkan dan stok listing dikembalikan.
+     */
+    public function test_pembatalan_po_dikonfirmasi_sebelum_inspeksi_mengembalikan_stok(): void
+    {
+        $this->actingAs($this->buyer)->post(route('po.store'), [
+            'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
+            'action' => 'send',
+        ]);
+
+        $po = PurchaseOrder::where('rfq_contracts_id_rfq_contract', $this->agreedRfq->id_rfq_contract)->firstOrFail();
+
+        $stokAwal = (float) $this->listing->stok_kg; // 10000.00
+        $this->actingAs($this->seller)->post(route('po.confirm', $po));
+
+        $this->listing->refresh();
+        $this->assertEquals($stokAwal - 2000.00, (float) $this->listing->stok_kg);
+
+        // Buyer membatalkan PO sebelum inspeksi dimulai
+        $response = $this->actingAs($this->buyer)->post(route('po.cancel', $po), [
+            'alasan' => 'Perubahan jadwal penerimaan bahan baku',
+        ]);
+        $response->assertRedirect(route('po.show', $po));
+
+        $po->refresh();
+        $this->listing->refresh();
+
+        $this->assertEquals(OrderStatus::DIBATALKAN, $po->status);
+        $this->assertEquals($stokAwal, (float) $this->listing->stok_kg);
+
+        $this->assertDatabaseHas('order_status_history', [
+            'purchase_orders_id_purchase_order' => $po->id_purchase_order,
+            'dari' => OrderStatus::DIKONFIRMASI->value,
+            'ke' => OrderStatus::DIBATALKAN->value,
+            'users_id_user' => $this->buyer->id_user,
+        ]);
+    }
+
+    /**
+     * Pembatalan ditolak jika inspeksi sudah dimulai (status INSPEKSI atau sudah ada penugasan inspeksi aktif).
+     */
+    public function test_tidak_dapat_membatalkan_po_setelah_inspeksi_dimulai(): void
+    {
+        $po = PurchaseOrder::factory()->dikonfirmasi()->create([
+            'volume_kg' => '2000.00',
+            'rfq_contracts_id_rfq_contract' => $this->agreedRfq->id_rfq_contract,
+            'companies_id_seller' => $this->sellerCompany->id_company,
+            'companies_id_buyer' => $this->buyerCompany->id_company,
+        ]);
+
+        $inspector = User::factory()->inspector()->create();
+        Inspection::create([
+            'mode_verifikasi' => Inspection::MODE_DESK,
+            'jadwal' => now()->addDay(),
+            'status' => Inspection::STATUS_DITUGASKAN,
+            'purchase_orders_id_purchase_order' => $po->id_purchase_order,
+            'users_id_user' => $inspector->id_user,
+        ]);
+
+        OrderStateMachine::transition($po, OrderStatus::INSPEKSI, $inspector, 'Inspeksi dimulai');
+
+        $response = $this->actingAs($this->buyer)->post(route('po.cancel', $po), [
+            'alasan' => 'Terlambat membatalkan',
+        ]);
+        $response->assertSessionHasErrors('status');
+
+        $po->refresh();
+        $this->assertEquals(OrderStatus::INSPEKSI, $po->status);
+    }
+
+    /**
+     * Batas konfirmasi 48 jam dan dukungan perusahaan KEDUANYA (activeRole).
+     */
+    public function test_batas_konfirmasi_48_jam_dan_active_role_perusahaan_keduanya(): void
+    {
+        $hybridCompany = Company::factory()->create(['tipe' => Company::TYPE_BOTH]);
+        $hybridUser = User::factory()->seller($hybridCompany)->create(['role' => 'SELLER']);
+
+        $hybridListing = Listing::factory()->create([
+            'companies_id_company' => $hybridCompany->id_company,
+            'categories_id_categories' => $this->category->id_categories,
+            'status' => 'PUBLISHED',
+            'volume_kg' => 5000.00,
+            'stok_kg' => 5000.00,
+            'harga_per_kg' => 3000.00,
+        ]);
+
+        $rfq = RfqContract::create([
+            'volume_kg_disepakati' => 1000.00,
+            'harga_disepakati' => 3000.00,
+            'tenggat' => now()->addDays(3),
+            'status' => RfqStatus::DISEPAKATI,
+            'listings_id_listings' => $hybridListing->id_listings,
+            'companies_id_company' => $this->buyerCompany->id_company,
+        ]);
+
+        $this->actingAs($this->buyer)->post(route('po.store'), [
+            'rfq_contracts_id_rfq_contract' => $rfq->id_rfq_contract,
+            'action' => 'send',
+        ])->assertRedirect();
+
+        $po = PurchaseOrder::where('rfq_contracts_id_rfq_contract', $rfq->id_rfq_contract)->firstOrFail();
+        $deadline = $po->confirmationDeadline();
+        $this->assertNotNull($deadline);
+
+        $expectedDeadlineText = Format::datetime($deadline);
+        $this->actingAs($this->buyer)->get(route('po.index'))
+            ->assertOk()
+            ->assertSee($expectedDeadlineText);
+        $this->actingAs($this->buyer)->get(route('po.show', $po))
+            ->assertOk()
+            ->assertSee($expectedDeadlineText);
+
+        // Saat hybridUser berganti active_role ke BUYER, aksi konfirmasi PO sebagai Seller ditolak
+        $this->actingAs($hybridUser)
+            ->withSession(['active_role' => 'BUYER'])
+            ->post(route('po.confirm', $po))
+            ->assertForbidden();
+
+        // Saat active_role kembali ke SELLER, konfirmasi berhasil
+        $this->actingAs($hybridUser)
+            ->withSession(['active_role' => 'SELLER'])
+            ->post(route('po.confirm', $po))
+            ->assertRedirect(route('po.show', $po));
+
+        $po->refresh();
+        $this->assertEquals(OrderStatus::DIKONFIRMASI, $po->status);
     }
 }
