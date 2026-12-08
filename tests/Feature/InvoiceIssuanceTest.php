@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Models\Invoice;
 use App\Models\OrderStatusHistory;
 use App\Models\PurchaseOrder;
+use App\Models\ShipmentManifest;
 use App\Models\User;
 use App\Services\Invoice\InvoiceNumberGenerator;
 use App\Services\Invoice\InvoiceService;
@@ -55,6 +56,33 @@ class InvoiceIssuanceTest extends TestCase
         $this->expectException(ValidationException::class);
         $this->expectExceptionMessage('Invoice untuk Purchase Order ini sudah diterbitkan.');
         app(InvoiceService::class)->issue($po, $seller);
+    }
+
+    public function test_nota_penyesuaian_penerimaan_tidak_mengubah_invoice_awal(): void
+    {
+        $po = PurchaseOrder::factory()->create([
+            'status' => OrderStatus::DALAM_PENGIRIMAN,
+            'kadar_air_maks_persen' => null,
+            'toleransi_kadar_air_poin' => null,
+        ]);
+        $invoice = Invoice::factory()->dibayar()->for($po, 'purchaseOrder')->create(['total' => '7000000.00']);
+        $shipment = ShipmentManifest::factory()->tiba()->for($po, 'purchaseOrder')->create();
+        $buyer = User::factory()->buyer($po->buyer)->create();
+        $before = $invoice->refresh()->getAttributes();
+
+        $this->actingAs($buyer)->post(route('goods-receipts.store'), [
+            'shipments_manifests_id_shipment_manifest' => $shipment->id_shipment_manifest,
+            'berat_diterima_kg' => '1950.00',
+            'berat_ditolak_kg' => '50.00',
+            'kondisi' => 'Sebagian ditolak',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(OrderStatus::SELESAI, $po->refresh()->status);
+        $this->assertDatabaseHas('goods_receipts', [
+            'shipments_manifests_id_shipment_manifest' => $shipment->id_shipment_manifest,
+            'nilai_penyesuaian_rp' => '-175000.00',
+        ]);
+        $this->assertSame($before, $invoice->refresh()->getAttributes());
     }
 
     public function test_service_menolak_po_yang_belum_lolos_inspeksi(): void

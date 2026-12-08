@@ -25,8 +25,15 @@
         <h2 class="card-title mb-2">Rekap Umur Tagihan</h2>
         <x-ui.summary-strip label="Rekap umur tagihan" class="mb-4">
             @foreach (['upcoming' => 'Belum jatuh tempo', 'late_short' => 'Lewat 1–3 hari', 'late_long' => 'Lewat lebih dari 3 hari', 'unpaid' => 'Total belum dibayar'] as $bucket => $label)
-                <x-ui.kpi :label="$label" :value="'Rp '.Format::number($aging[$bucket]['total'], 2)"
-                          :caption="Format::number($aging[$bucket]['count']).' invoice'"
+                @php
+                    $amount = $aging[$bucket]['total'];
+                    $exact = 'Rp '.Format::number($amount, 2);
+                    $compact = $amount >= 1000000;
+                    [$value, $unit] = $compact ? Format::rupiahParts($amount) : [$exact, null];
+                    $count = Format::number($aging[$bucket]['count']).' invoice';
+                @endphp
+                <x-ui.kpi :label="$label" :value="$value" :unit="$unit" :exact="$compact ? $exact : null"
+                          :caption="$compact ? $exact.' · '.$count : $count"
                           class="[overflow-wrap:anywhere] [&_.text-dash-metric]:text-title-lg" />
             @endforeach
         </x-ui.summary-strip>
@@ -73,7 +80,7 @@
                     @endif
                 </div>
             @else
-                <x-ui.table label="Daftar invoice Seller" class="hidden lg:block">
+                <x-ui.table label="Daftar invoice Seller" class="hidden xl:block">
                     <x-slot:head>
                         <th scope="col" class="px-3">No. Invoice</th>
                         <th scope="col" class="px-3">No. PO</th>
@@ -111,7 +118,7 @@
                     @endforeach
                 </x-ui.table>
 
-                <ul class="divide-y divide-line lg:hidden" aria-label="Daftar invoice Seller">
+                <ul class="divide-y divide-line xl:hidden" aria-label="Daftar invoice Seller">
                     @foreach ($invoices as $invoice)
                         @php
                             $po = $invoice->purchaseOrder;
