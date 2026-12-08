@@ -10,8 +10,10 @@ use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Services\Invoice\InvoiceNumberGenerator;
 use App\Services\Invoice\InvoiceService;
+use App\Services\Notification\NotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use Mockery\MockInterface;
@@ -78,6 +80,49 @@ class InvoiceIssuanceTest extends TestCase
 
         $this->assertSame('INV-2095-0002', $invoice->nomor);
         $this->assertSame(1, $po->invoices()->count());
+    }
+
+    public function test_notifikasi_hanya_dikirim_ke_buyer_aktif_pada_perusahaan_po(): void
+    {
+        $po = PurchaseOrder::factory()->create(['status' => OrderStatus::LOLOS_INSPEKSI]);
+        $seller = User::factory()->seller($po->seller)->create();
+        User::factory()->buyer($po->buyer)->nonaktif()->create();
+        User::factory()->buyer()->create();
+        $buyers = User::factory()->buyer($po->buyer)->count(2)->create();
+
+        $invoice = app(InvoiceService::class)->issue($po, $seller);
+
+        $recipients = DB::table('notifications')
+            ->where('jenis', 'invoice.diterbitkan')
+            ->where('payload->id_invoice', $invoice->id_invoice)
+            ->orderBy('users_id_user')
+            ->pluck('users_id_user')
+            ->all();
+
+        $this->assertSame($buyers->modelKeys(), $recipients);
+    }
+
+    public function test_invoice_dan_status_po_dirollback_jika_notifikasi_gagal_disimpan(): void
+    {
+        $po = PurchaseOrder::factory()->create(['status' => OrderStatus::LOLOS_INSPEKSI]);
+        $seller = User::factory()->seller($po->seller)->create();
+        $buyer = User::factory()->buyer($po->buyer)->create();
+
+        $this->mock(NotificationService::class, function (MockInterface $mock) use ($buyer): void {
+            $mock->shouldReceive('send')->once()->with($buyer->id_user, 'invoice.diterbitkan', \Mockery::type('array'))
+                ->andThrow(new RuntimeException('Notifikasi gagal disimpan.'));
+        });
+
+        try {
+            app(InvoiceService::class)->issue($po, $seller);
+            $this->fail('Kegagalan notifikasi harus membatalkan penerbitan.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Notifikasi gagal disimpan.', $exception->getMessage());
+        }
+
+        $this->assertSame(OrderStatus::LOLOS_INSPEKSI, $po->refresh()->status);
+        $this->assertNull($po->invoice);
+        $this->assertFalse($po->statusHistory()->exists());
     }
 
     public function test_invoice_dan_status_po_dirollback_jika_riwayat_gagal_disimpan(): void

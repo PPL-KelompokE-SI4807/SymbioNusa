@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Models\Invoice;
 use App\Models\PurchaseOrder;
 use App\Models\User;
+use App\Services\Notification\NotificationService;
 use App\Services\OrderStateMachine;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -19,7 +20,10 @@ class InvoiceService
 {
     private const NUMBER_ATTEMPTS = 5;
 
-    public function __construct(private readonly InvoiceNumberGenerator $numbers) {}
+    public function __construct(
+        private readonly InvoiceNumberGenerator $numbers,
+        private readonly NotificationService $notifications,
+    ) {}
 
     public function issue(PurchaseOrder $po, User $seller): Invoice
     {
@@ -61,6 +65,8 @@ class InvoiceService
 
                     OrderStateMachine::transition($lockedPo, OrderStatus::INVOICED, $seller, 'Invoice diterbitkan');
 
+                    $this->notifyBuyer($lockedPo, $invoice);
+
                     return $invoice;
                 }, attempts: 3);
             } catch (UniqueConstraintViolationException $exception) {
@@ -75,5 +81,21 @@ class InvoiceService
         throw ValidationException::withMessages([
             'purchase_orders_id_purchase_order' => 'Nomor invoice sedang digunakan. Silakan coba lagi.',
         ]);
+    }
+
+    private function notifyBuyer(PurchaseOrder $po, Invoice $invoice): void
+    {
+        $buyers = User::query()
+            ->where('id_company', $po->companies_id_buyer)
+            ->where('role', 'BUYER')
+            ->where('status', 'AKTIF')
+            ->get(['id_user']);
+
+        foreach ($buyers as $buyer) {
+            $this->notifications->send($buyer->id_user, 'invoice.diterbitkan', [
+                'pesan' => "Invoice {$invoice->nomor} telah diterbitkan.",
+                'id_invoice' => $invoice->id_invoice,
+            ]);
+        }
     }
 }
