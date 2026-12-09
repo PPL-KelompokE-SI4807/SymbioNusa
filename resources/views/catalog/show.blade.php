@@ -80,6 +80,42 @@
                     <p class="text-body-sm text-on-surface-muted italic">Spesifikasi umum standar kategori.</p>
                 @endif
             </x-ui.card>
+
+            <x-ui.card>
+                <h3 class="text-title-sm text-on-surface font-semibold mb-4 border-b border-border pb-2">
+                    Jadwal Pasokan Berkala
+                </h3>
+
+                @if (!empty($schedules))
+                    <div class="space-y-3">
+                        @foreach ($schedules as $item)
+                            @php($sched = $item['schedule'])
+                            <div class="p-3 border border-border rounded-md">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <x-ui.badge :variant="$sched->status->badge()">{{ $sched->status->label() }}</x-ui.badge>
+                                        <span class="font-semibold text-body-sm text-on-surface">
+                                            {{ $sched->frekuensi?->label() }} · {{ \App\Support\Format::kg($sched->volume_per_periode_kg) }} / periode
+                                        </span>
+                                    </div>
+                                    <span class="text-body-xs text-on-surface-muted">
+                                        {{ \App\Support\Format::date($sched->mulai) }} – {{ $sched->selesai ? \App\Support\Format::date($sched->selesai) : 'Berkelanjutan' }}
+                                    </span>
+                                </div>
+                                @if (!empty($item['next_dates']))
+                                    <p class="text-body-xs text-on-surface-muted mt-2">
+                                        Perkiraan pasokan berikutnya: <strong class="text-on-surface">{{ implode(' · ', $item['next_dates']) }}</strong>
+                                    </p>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-body-sm text-on-surface-muted italic">
+                        Penjual belum menetapkan jadwal pasokan berkala untuk material ini.
+                    </p>
+                @endif
+            </x-ui.card>
         </div>
 
         <div class="space-y-6">
