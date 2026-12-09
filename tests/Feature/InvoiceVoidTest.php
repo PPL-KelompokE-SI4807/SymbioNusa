@@ -11,7 +11,9 @@ use App\Models\User;
 use App\Services\Invoice\InvoiceService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -130,6 +132,36 @@ class InvoiceVoidTest extends TestCase
             'aksi' => 'invoice.void',
             'auditable_id' => $invoice->id_invoice,
         ]);
+    }
+
+    public function test_aksi_void_seller_menutup_akses_dan_unggah_pembayaran_buyer(): void
+    {
+        config(['invoices.void_enabled' => true]);
+        Storage::fake('local');
+        $invoice = Invoice::factory()->terbit()->create();
+        $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
+        $buyer = User::factory()->buyer($invoice->purchaseOrder?->buyer)->create();
+        $list = route('buyer.invoices.manage');
+        $pay = route('buyer.invoices.pay', $invoice);
+
+        $this->actingAs($buyer)->get($list)->assertOk()->assertSee($pay);
+        $this->actingAs($seller)->post(route('seller.invoices.void', $invoice), ['alasan' => 'Salah tagih.'])
+            ->assertRedirect()->assertSessionHas('success');
+
+        $this->actingAs($buyer)->get($list)->assertOk()->assertSee($invoice->nomor)->assertDontSee($pay);
+        $this->get($pay)->assertForbidden();
+        $this->post(route('buyer.invoices.store', $invoice), [
+            'tgl_transfer' => today()->toDateString(),
+            'nominal' => $invoice->total,
+            'bank_asal' => 'BCA',
+            'nomor_rekening_asal' => '1234567890',
+            'nama_rekening_asal' => 'Buyer Uji',
+            'bukti' => UploadedFile::fake()->create('bukti.jpg', 150, 'image/jpeg'),
+        ])->assertForbidden();
+
+        $this->assertSame(InvoiceStatus::VOID, $invoice->refresh()->invoiceStatus());
+        $this->assertDatabaseMissing('payments', ['invoices_id_invoice' => $invoice->id_invoice]);
+        $this->assertSame([], Storage::disk('local')->allFiles('payments'));
     }
 
     public function test_void_tertutup_sampai_modul_pembayaran_siap(): void
