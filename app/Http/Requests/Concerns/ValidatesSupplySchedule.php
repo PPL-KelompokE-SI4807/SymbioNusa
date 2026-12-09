@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\Concerns;
 
-use App\Enums\SupplyScheduleStatus;
 use App\Models\Listing;
-use App\Models\SupplySchedule;
+use App\Services\SupplySchedule\SupplyScheduleService;
 use App\Support\Format;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Validator;
@@ -32,7 +31,7 @@ trait ValidatesSupplySchedule
         ?Listing $listing,
         ?int $excludeScheduleId = null
     ): void {
-        if (! $listing) {
+        if (! $listing || $validator->errors()->hasAny(['listings_id_listings', 'volume_per_periode_kg', 'mulai', 'selesai'])) {
             return;
         }
 
@@ -51,7 +50,7 @@ trait ValidatesSupplySchedule
         if ($volumePerPeriod > $announcedCapacity) {
             $validator->errors()->add(
                 'volume_per_periode_kg',
-                'Volume per periode tidak boleh melebihi kapasitas listing yang diumumkan ('.Format::number($announcedCapacity).' kg).'
+                'Volume per periode tidak boleh melebihi kapasitas listing yang diumumkan ('.Format::kgDecimal($announcedCapacity).').'
             );
 
             return;
@@ -67,31 +66,18 @@ trait ValidatesSupplySchedule
             ? Carbon::parse((string) $this->input('selesai'))->startOfDay()
             : null;
 
-        $otherActiveVolume = SupplySchedule::query()
-            ->where('listings_id_listings', $listing->id_listings)
-            ->where('status', SupplyScheduleStatus::AKTIF->value)
-            ->when($excludeScheduleId !== null, fn ($q) => $q->where('id_supply_schedule', '!=', $excludeScheduleId))
-            ->get()
-            ->filter(function (SupplySchedule $other) use ($newStart, $newEnd): bool {
-                $otherStart = $other->mulai?->copy()->startOfDay();
-                $otherEnd = $other->selesai?->copy()->startOfDay();
-
-                if ($otherStart === null) {
-                    return true;
-                }
-
-                $startsBeforeOtherEnds = $otherEnd === null || $newStart->lte($otherEnd);
-                $otherStartsBeforeNewEnds = $newEnd === null || $otherStart->lte($newEnd);
-
-                return $startsBeforeOtherEnds && $otherStartsBeforeNewEnds;
-            })
-            ->sum(fn (SupplySchedule $other): float => (float) $other->volume_per_periode_kg);
+        $otherActiveVolume = app(SupplyScheduleService::class)->calculateOverlappingActiveVolume(
+            $listing->id_listings,
+            $newStart,
+            $newEnd,
+            $excludeScheduleId
+        );
 
         if (($otherActiveVolume + $volumePerPeriod) > $announcedCapacity) {
             $remaining = max(0, $announcedCapacity - $otherActiveVolume);
             $validator->errors()->add(
                 'volume_per_periode_kg',
-                'Total volume jadwal aktif pada periode yang sama melebihi kapasitas listing (sisa kuota jadwal tersedia: '.Format::number($remaining).' kg).'
+                'Total volume jadwal aktif pada periode yang sama melebihi kapasitas listing (sisa kuota jadwal tersedia: '.Format::kgDecimal($remaining).').'
             );
         }
     }

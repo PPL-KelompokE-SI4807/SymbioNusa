@@ -17,18 +17,9 @@ class UpdateSupplyScheduleRequest extends FormRequest
     {
         /** @var SupplySchedule|null $schedule */
         $schedule = $this->route('schedule');
-
-        if (! $schedule) {
-            return false;
-        }
-
         $user = $this->user();
 
-        return $user !== null
-            && $user->activeRole() === 'SELLER'
-            && $user->company !== null
-            && $user->company->isVerified()
-            && (int) $user->id_company === (int) $schedule->listing?->companies_id_company;
+        return $user !== null && $schedule !== null && $user->can('update', $schedule);
     }
 
     /**
@@ -55,6 +46,10 @@ class UpdateSupplyScheduleRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->hasAny(['volume_per_periode_kg', 'mulai', 'selesai'])) {
+                return;
+            }
+
             /** @var SupplySchedule|null $schedule */
             $schedule = $this->route('schedule');
             if (! $schedule) {

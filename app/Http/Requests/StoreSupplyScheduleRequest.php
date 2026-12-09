@@ -54,7 +54,7 @@ class StoreSupplyScheduleRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if ($validator->errors()->has('listings_id_listings')) {
+            if ($validator->errors()->hasAny(['listings_id_listings', 'volume_per_periode_kg', 'mulai', 'selesai'])) {
                 return;
             }
 

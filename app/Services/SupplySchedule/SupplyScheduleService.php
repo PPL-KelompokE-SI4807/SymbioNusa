@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SupplyScheduleService
 {
@@ -21,8 +22,25 @@ class SupplyScheduleService
     public function createSchedule(array $data): SupplySchedule
     {
         return DB::transaction(function () use ($data): SupplySchedule {
+            /** @var Listing $listing */
+            $listing = Listing::whereKey((int) $data['listings_id_listings'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $newStart = Carbon::parse((string) $data['mulai'])->startOfDay();
+            $newEnd = ! empty($data['selesai'])
+                ? Carbon::parse((string) $data['selesai'])->startOfDay()
+                : null;
+
+            $this->assertCapacityWithinLimit(
+                $listing,
+                (float) $data['volume_per_periode_kg'],
+                $newStart,
+                $newEnd
+            );
+
             return SupplySchedule::create([
-                'listings_id_listings' => (int) $data['listings_id_listings'],
+                'listings_id_listings' => $listing->id_listings,
                 'frekuensi' => $data['frekuensi'],
                 'volume_per_periode_kg' => $data['volume_per_periode_kg'],
                 'mulai' => $data['mulai'],
@@ -40,8 +58,35 @@ class SupplyScheduleService
     public function updateSchedule(SupplySchedule $schedule, array $data): SupplySchedule
     {
         return DB::transaction(function () use ($schedule, $data): SupplySchedule {
+            // Kunci listing terlebih dahulu agar urutan lock konsisten dengan jalur create.
+            /** @var Listing $listing */
+            $listing = Listing::whereKey($schedule->listings_id_listings)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             /** @var SupplySchedule $locked */
-            $locked = SupplySchedule::whereKey($schedule->id_supply_schedule)->lockForUpdate()->firstOrFail();
+            $locked = SupplySchedule::whereKey($schedule->id_supply_schedule)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! $locked->isActive()) {
+                throw ValidationException::withMessages([
+                    'frekuensi' => 'Jadwal pasokan yang sudah dihentikan tidak dapat diubah.',
+                ]);
+            }
+
+            $newStart = Carbon::parse((string) $data['mulai'])->startOfDay();
+            $newEnd = ! empty($data['selesai'])
+                ? Carbon::parse((string) $data['selesai'])->startOfDay()
+                : null;
+
+            $this->assertCapacityWithinLimit(
+                $listing,
+                (float) $data['volume_per_periode_kg'],
+                $newStart,
+                $newEnd,
+                $locked->id_supply_schedule
+            );
 
             $locked->update([
                 'frekuensi' => $data['frekuensi'],
@@ -52,6 +97,80 @@ class SupplyScheduleService
 
             return $locked->fresh(['listing.category']) ?? $locked;
         });
+    }
+
+    /**
+     * Memastikan status listing dan total volume jadwal aktif tumpang tindih masih dalam kapasitas.
+     */
+    public function assertCapacityWithinLimit(
+        Listing $listing,
+        float $volumePerPeriod,
+        Carbon $newStart,
+        ?Carbon $newEnd,
+        ?int $excludeScheduleId = null
+    ): void {
+        if ($listing->status === 'DIARSIPKAN') {
+            throw ValidationException::withMessages([
+                'listings_id_listings' => 'Jadwal pasokan tidak dapat dikaitkan dengan listing yang sudah diarsipkan.',
+            ]);
+        }
+
+        $announcedCapacity = (float) $listing->volume_kg;
+
+        if ($volumePerPeriod > $announcedCapacity) {
+            throw ValidationException::withMessages([
+                'volume_per_periode_kg' => 'Volume per periode tidak boleh melebihi kapasitas listing yang diumumkan ('.Format::kgDecimal($announcedCapacity).').',
+            ]);
+        }
+
+        $otherActiveVolume = $this->calculateOverlappingActiveVolume(
+            $listing->id_listings,
+            $newStart,
+            $newEnd,
+            $excludeScheduleId,
+            lockForUpdate: true
+        );
+
+        if (($otherActiveVolume + $volumePerPeriod) > $announcedCapacity) {
+            $remaining = max(0, $announcedCapacity - $otherActiveVolume);
+
+            throw ValidationException::withMessages([
+                'volume_per_periode_kg' => 'Total volume jadwal aktif pada periode yang sama melebihi kapasitas listing (sisa kuota jadwal tersedia: '.Format::kgDecimal($remaining).').',
+            ]);
+        }
+    }
+
+    public function calculateOverlappingActiveVolume(
+        int $listingId,
+        Carbon $newStart,
+        ?Carbon $newEnd,
+        ?int $excludeScheduleId = null,
+        bool $lockForUpdate = false
+    ): float {
+        $query = SupplySchedule::query()
+            ->where('listings_id_listings', $listingId)
+            ->where('status', SupplyScheduleStatus::AKTIF->value)
+            ->when($excludeScheduleId !== null, fn ($q) => $q->where('id_supply_schedule', '!=', $excludeScheduleId));
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return (float) $query->get()
+            ->filter(function (SupplySchedule $other) use ($newStart, $newEnd): bool {
+                $otherStart = $other->mulai?->copy()->startOfDay();
+                $otherEnd = $other->selesai?->copy()->startOfDay();
+
+                if ($otherStart === null) {
+                    return true;
+                }
+
+                $startsBeforeOtherEnds = $otherEnd === null || $newStart->lte($otherEnd);
+                $otherStartsBeforeNewEnds = $newEnd === null || $otherStart->lte($newEnd);
+
+                return $startsBeforeOtherEnds && $otherStartsBeforeNewEnds;
+            })
+            ->sum(fn (SupplySchedule $other): float => (float) $other->volume_per_periode_kg);
     }
 
     public function stopSchedule(SupplySchedule $schedule): SupplySchedule
@@ -71,7 +190,7 @@ class SupplyScheduleService
      */
     public function getSellerDashboardData(int $companyId, array $filters = [], ?Carbon $referenceDate = null): array
     {
-        $now = ($referenceDate ?? now())->copy()->startOfDay();
+        $now = ($referenceDate ?? Carbon::today('Asia/Jakarta'))->copy()->startOfDay();
         $monthParam = is_string($filters['bulan'] ?? null) ? $filters['bulan'] : null;
 
         try {
@@ -84,6 +203,13 @@ class SupplyScheduleService
 
         $schedules = $this->getSellerSchedules($companyId, $filters);
         $activeSchedules = SupplySchedule::query()
+            ->forCompany($companyId)
+            ->activeNotExpired($now)
+            ->with(['listing.category'])
+            ->get();
+
+        // Kalender mempertahankan riwayat periode aktif pada bulan lampau.
+        $calendarSchedules = SupplySchedule::query()
             ->forCompany($companyId)
             ->active()
             ->with(['listing.category'])
@@ -114,7 +240,7 @@ class SupplyScheduleService
                 'next_date' => $nextSupplyDate,
                 'total_three_month_kg' => $totalThreeMonthKg,
             ],
-            'calendar' => $this->buildMonthCalendar($activeSchedules, $selectedMonth, $now),
+            'calendar' => $this->buildMonthCalendar($calendarSchedules, $selectedMonth, $now),
             'projection' => $projection,
         ];
     }
@@ -248,10 +374,11 @@ class SupplyScheduleService
      */
     public function getCatalogSchedules(Listing $listing, ?Carbon $referenceDate = null): array
     {
-        $now = ($referenceDate ?? now())->copy()->startOfDay();
+        $now = ($referenceDate ?? Carbon::today('Asia/Jakarta'))->copy()->startOfDay();
         $horizon = $now->copy()->addMonths(6);
 
-        $schedules = $listing->activeSupplySchedules()
+        $schedules = $listing->supplySchedules()
+            ->activeNotExpired($now)
             ->orderBy('mulai')
             ->get();
 
