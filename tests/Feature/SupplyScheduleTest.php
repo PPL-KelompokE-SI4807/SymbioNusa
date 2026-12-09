@@ -146,4 +146,88 @@ class SupplyScheduleTest extends TestCase
         ]);
         $badDateResp->assertSessionHasErrors('selesai');
     }
+
+    public function test_seller_dapat_mengubah_jadwal_tanpa_memengaruhi_po_yang_sudah_ada(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $buyerCompany = Company::factory()->buyer()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 3000.00,
+        ]);
+
+        $rfq = RfqContract::factory()->disepakati(800.0, 3200.0)->create([
+            'listings_id_listings' => $listing->id_listings,
+            'companies_id_company' => $buyerCompany->id_company,
+        ]);
+
+        $po = PurchaseOrder::factory()->dikonfirmasi()->create([
+            'rfq_contracts_id_rfq_contract' => $rfq->id_rfq_contract,
+            'companies_id_seller' => $seller->id_company,
+            'companies_id_buyer' => $buyerCompany->id_company,
+            'volume_kg' => 800.00,
+            'harga_per_kg' => 3200.00,
+        ]);
+
+        $schedule = SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => 500.00,
+            'mulai' => now()->addDays(2)->toDateString(),
+        ]);
+
+        $response = $this->actingAs($seller)->put(route('seller.schedules.update', $schedule), [
+            'frekuensi' => SupplyFrequency::BULANAN->value,
+            'volume_per_periode_kg' => 1200.00,
+            'mulai' => now()->addDays(4)->toDateString(),
+            'selesai' => now()->addMonths(4)->toDateString(),
+        ]);
+
+        $response->assertRedirect(route('seller.schedules.index'));
+
+        $this->assertDatabaseHas('supply_schedules', [
+            'id_supply_schedule' => $schedule->id_supply_schedule,
+            'frekuensi' => 'BULANAN',
+            'volume_per_periode_kg' => '1200.00',
+        ]);
+
+        // Data PO yang sudah ada tidak berubah oleh perubahan jadwal pasokan.
+        $this->assertDatabaseHas('purchase_orders', [
+            'id_purchase_order' => $po->id_purchase_order,
+            'volume_kg' => '800.00',
+            'harga_per_kg' => '3200.00',
+        ]);
+    }
+
+    public function test_seller_dapat_menghentikan_jadwal_dan_jadwal_dihentikan_tidak_bisa_diubah(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 2000.00,
+        ]);
+        $schedule = SupplySchedule::factory()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        $stopResponse = $this->actingAs($seller)->post(route('seller.schedules.stop', $schedule));
+        $stopResponse->assertRedirect(route('seller.schedules.index'));
+
+        $this->assertDatabaseHas('supply_schedules', [
+            'id_supply_schedule' => $schedule->id_supply_schedule,
+            'status' => 'DIHENTIKAN',
+        ]);
+
+        $this->actingAs($seller)
+            ->get(route('seller.schedules.edit', $schedule))
+            ->assertForbidden();
+
+        $this->actingAs($seller)
+            ->put(route('seller.schedules.update', $schedule), [
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => 300.00,
+                'mulai' => now()->addDays(2)->toDateString(),
+            ])
+            ->assertSessionHasErrors('frekuensi');
+    }
 }
