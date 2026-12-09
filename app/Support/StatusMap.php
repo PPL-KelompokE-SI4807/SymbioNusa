@@ -104,6 +104,21 @@ final class StatusMap
             'DESK' => ['Desk', 'neutral'],
             'LAPANGAN' => ['Lapangan', 'neutral'],
         ],
+        'inspection_results.status' => [
+            'DRAF' => ['Draf', 'warning'],
+            'FINAL' => ['Final', 'success'],
+        ],
+        'inspection_results.hasil' => [
+            'LULUS' => ['Lolos', 'success'],
+            'GAGAL' => ['Tidak lolos', 'danger'],
+            'SEBAGIAN_LOLOS' => ['Sebagian lolos', 'warning'],
+            '' => ['Belum diisi', 'warning'],
+        ],
+        'inspection_results.sumber_bukti' => [
+            'FOTO' => ['Foto', 'neutral'],
+            'LAB' => ['Lab', 'neutral'],
+            'LAPANGAN' => ['Lapangan', 'neutral'],
+        ],
         'document_verifications.status' => [
             'MENUNGGU' => ['Menunggu Verifikasi', 'warning'],
             'SETUJU' => ['Disetujui', 'success'],
