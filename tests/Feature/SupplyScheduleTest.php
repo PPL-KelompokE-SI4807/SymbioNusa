@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 namespace Tests\Feature;
 
@@ -229,5 +229,123 @@ class SupplyScheduleTest extends TestCase
                 'mulai' => now()->addDays(2)->toDateString(),
             ])
             ->assertSessionHasErrors('frekuensi');
+    }
+
+    public function test_peran_tidak_berhak_perusahaan_belum_terverifikasi_dan_seller_lain_ditolak(): void
+    {
+        $buyer = User::factory()->buyer()->create();
+        $unverifiedSellerCompany = Company::factory()->seller()->pending()->create();
+        $unverifiedSeller = User::factory()->seller($unverifiedSellerCompany)->create();
+
+        $ownerSeller = User::factory()->seller()->create();
+        $otherSeller = User::factory()->seller()->create();
+        $ownerListing = Listing::factory()->create([
+            'companies_id_company' => $ownerSeller->id_company,
+            'volume_kg' => 2000.00,
+        ]);
+        $otherListing = Listing::factory()->create([
+            'companies_id_company' => $otherSeller->id_company,
+            'volume_kg' => 2000.00,
+        ]);
+        $ownerSchedule = SupplySchedule::factory()->create([
+            'listings_id_listings' => $ownerListing->id_listings,
+        ]);
+
+        // Buyer & perusahaan belum terverifikasi ditolak.
+        $this->actingAs($buyer)->get(route('seller.schedules.index'))->assertForbidden();
+        $this->actingAs($unverifiedSeller)->get(route('seller.schedules.index'))->assertForbidden();
+        $this->actingAs($buyer)->post(route('seller.schedules.store'), [
+            'listings_id_listings' => $ownerListing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN->value,
+            'volume_per_periode_kg' => 100,
+            'mulai' => now()->addDay()->toDateString(),
+        ])->assertForbidden();
+
+        // Seller perusahaan lain tidak bisa membuat pada listing orang lain, mengubah, atau menghentikan jadwal orang lain.
+        $this->actingAs($otherSeller)->post(route('seller.schedules.store'), [
+            'listings_id_listings' => $ownerListing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN->value,
+            'volume_per_periode_kg' => 100,
+            'mulai' => now()->addDay()->toDateString(),
+        ])->assertForbidden();
+
+        $this->actingAs($otherSeller)->get(route('seller.schedules.edit', $ownerSchedule))->assertForbidden();
+        $this->actingAs($otherSeller)->put(route('seller.schedules.update', $ownerSchedule), [
+            'frekuensi' => SupplyFrequency::BULANAN->value,
+            'volume_per_periode_kg' => 100,
+            'mulai' => now()->addDay()->toDateString(),
+        ])->assertForbidden();
+        $this->actingAs($otherSeller)->post(route('seller.schedules.stop', $ownerSchedule))->assertForbidden();
+
+        // Daftar Seller tidak menampilkan jadwal milik perusahaan lain.
+        $this->actingAs($otherSeller)
+            ->get(route('seller.schedules.index'))
+            ->assertOk()
+            ->assertDontSee($ownerListing->judul);
+
+        $this->assertNotNull($otherListing->id_listings);
+    }
+
+    public function test_buyer_dapat_melihat_jadwal_pasokan_aktif_di_halaman_katalog_detail(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $buyer = User::factory()->buyer()->create();
+
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'judul' => 'Serbuk Kayu Jati Kering',
+            'status' => 'PUBLISHED',
+            'volume_kg' => 4000.00,
+            'stok_kg' => 4000.00,
+        ]);
+
+        SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => 600.00,
+            'mulai' => now()->addDays(2)->toDateString(),
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        SupplySchedule::factory()->monthly()->stopped()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => 999.00,
+            'mulai' => now()->addDays(5)->toDateString(),
+        ]);
+
+        $response = $this->actingAs($buyer)->get(route('catalog.show', $listing));
+
+        $response->assertOk();
+        $response->assertSee('Jadwal Pasokan Berkala');
+        $response->assertSee('Mingguan');
+        $response->assertSee('600');
+        // Jadwal yang sudah dihentikan tidak tampil ke Buyer.
+        $response->assertDontSee('999');
+    }
+
+    public function test_service_menghitung_kejadian_kalender_dan_proyeksi_tiga_bulan_dengan_akurat(): void
+    {
+        $service = app(SupplyScheduleService::class);
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 2000.00,
+        ]);
+
+        $ref = Carbon::create(2026, 12, 1)->startOfDay();
+        SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => 250.00,
+            'mulai' => '2026-12-01',
+            'selesai' => '2026-12-22',
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        $dashboard = $service->getSellerDashboardData((int) $seller->id_company, ['bulan' => '2026-12'], $ref);
+
+        // 1, 8, 15, 22 Des = 4 kejadian * 250 kg = 1.000 kg
+        $this->assertSame(1000.0, $dashboard['projection'][0]['total_kg']);
+        $this->assertSame(4, $dashboard['projection'][0]['occurrences']);
+        $this->assertSame(0.0, $dashboard['projection'][1]['total_kg']);
+        $this->assertSame(1000.0, $dashboard['summary']['total_three_month_kg']);
     }
 }
