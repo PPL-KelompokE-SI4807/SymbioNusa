@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $purchase_orders_id_purchase_order
  * @property int $companies_id_company
  * @property CarbonImmutable|null $dibuat_pada
+ * @property CarbonImmutable|null $diubah_pada
  */
 class Review extends Model
 {
@@ -24,9 +25,16 @@ class Review extends Model
 
     public $timestamps = false;
 
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
     protected $fillable = [
         'rating',
+        'rating_mutu',
+        'rating_ketepatan',
+        'rating_komunikasi',
         'komentar',
+        'dibuat_pada',
+        'diubah_pada',
         'purchase_orders_id_purchase_order',
         'companies_id_company',
         'companies_id_target_company',
@@ -36,7 +44,11 @@ class Review extends Model
     {
         return [
             'rating' => 'integer',
+            'rating_mutu' => 'integer',
+            'rating_ketepatan' => 'integer',
+            'rating_komunikasi' => 'integer',
             'dibuat_pada' => 'immutable_datetime',
+            'diubah_pada' => 'immutable_datetime',
         ];
     }
 

@@ -38,7 +38,7 @@ class StoreReviewRequest extends FormRequest
 
             if ($validator->errors()->isEmpty() && $order instanceof PurchaseOrder && $companyId !== null
                 && $guard->hasSubmitted($order->getKey(), $companyId)) {
-                $validator->errors()->add('ulasan', 'Perusahaan Anda sudah mengirim ulasan untuk pesanan ini.');
+                $validator->errors()->add('ulasan', ReviewSubmissionGuard::DUPLICATE_MESSAGE);
             }
         }];
     }

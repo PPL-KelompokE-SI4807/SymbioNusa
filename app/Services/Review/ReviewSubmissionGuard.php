@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\DB;
 
 class ReviewSubmissionGuard
 {
+    public const DUPLICATE_MESSAGE = 'Perusahaan Anda sudah mengirim ulasan untuk pesanan ini.';
+
     public function hasSubmitted(int $orderId, int $companyId): bool
     {
         $reviews = Review::query()
