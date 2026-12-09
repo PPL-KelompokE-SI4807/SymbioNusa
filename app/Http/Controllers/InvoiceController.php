@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\PurchaseOrder;
 use App\Services\Invoice\InvoiceService;
 use App\Services\Invoice\SellerInvoiceList;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -84,14 +85,15 @@ class InvoiceController extends Controller
     public function download(Invoice $invoice): Response
     {
         Gate::authorize('download', $invoice);
-        abort_unless(app()->bound('dompdf.wrapper'), 503, 'Unduhan PDF belum tersedia.');
 
         $invoice->load(['purchaseOrder.buyer', 'purchaseOrder.seller', 'purchaseOrder.rfqContract.listing', 'purchaseOrder.invoiceIssuance']);
 
-        return app('dompdf.wrapper')
-            ->loadView('invoices.pdf', ['invoice' => $invoice, 'po' => $invoice->purchaseOrder])
+        $number = preg_replace('/[^a-zA-Z0-9-]+/', '-', $invoice->nomor);
+        $filename = 'invoice-'.(trim($number ?? '', '-') ?: $invoice->id_invoice).'.pdf';
+
+        return Pdf::loadView('invoices.pdf', ['invoice' => $invoice, 'po' => $invoice->purchaseOrder])
             ->setPaper('a4')
-            ->download("invoice-{$invoice->id_invoice}.pdf");
+            ->download($filename);
     }
 
     public function void(VoidInvoiceRequest $request, Invoice $invoice, InvoiceService $service): RedirectResponse
