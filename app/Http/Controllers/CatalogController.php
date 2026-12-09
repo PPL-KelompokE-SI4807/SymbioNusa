@@ -5,13 +5,15 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Services\Listing\ListingService;
+use App\Services\SupplySchedule\SupplyScheduleService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class CatalogController extends Controller
 {
     public function __construct(
-        protected ListingService $listingService
+        protected ListingService $listingService,
+        protected SupplyScheduleService $scheduleService
     ) {}
 
     public function index(Request $request): View
@@ -33,7 +35,8 @@ class CatalogController extends Controller
         }
 
         $listing->load(['category', 'company', 'activeAttachments']);
+        $schedules = $this->scheduleService->getCatalogSchedules($listing);
 
-        return view('catalog.show', compact('listing'));
+        return view('catalog.show', compact('listing', 'schedules'));
     }
 }
