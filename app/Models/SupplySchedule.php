@@ -81,6 +81,22 @@ class SupplySchedule extends Model
     }
 
     /**
+     * Jadwal berstatus AKTIF yang belum melewati tanggal selesai (zona Asia/Jakarta).
+     *
+     * @param  Builder<SupplySchedule>  $query
+     * @return Builder<SupplySchedule>
+     */
+    public function scopeActiveNotExpired(Builder $query, ?Carbon $referenceDate = null): Builder
+    {
+        $today = ($referenceDate ?? Carbon::today('Asia/Jakarta'))->toDateString();
+
+        return $query->active()
+            ->where(function (Builder $q) use ($today): void {
+                $q->whereNull('selesai')->orWhereDate('selesai', '>=', $today);
+            });
+    }
+
+    /**
      * @param  Builder<SupplySchedule>  $query
      * @return Builder<SupplySchedule>
      */

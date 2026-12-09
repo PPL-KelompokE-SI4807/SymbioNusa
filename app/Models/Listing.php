@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\SupplyScheduleStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -110,7 +109,7 @@ class Listing extends Model
      */
     public function activeSupplySchedules(): HasMany
     {
-        return $this->supplySchedules()->where('status', SupplyScheduleStatus::AKTIF->value);
+        return $this->supplySchedules()->activeNotExpired();
     }
 
     /**
