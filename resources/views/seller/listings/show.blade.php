@@ -124,8 +124,41 @@
             </x-ui.card>
         </div>
 
-        {{-- Kolom Kanan: Lampiran Bukti Material --}}
+        {{-- Kolom Kanan: Lampiran Bukti Material & Jadwal Pasokan --}}
         <div class="space-y-6">
+            <x-ui.card>
+                <div class="flex items-center justify-between gap-2 mb-4 border-b border-border pb-2">
+                    <h3 class="text-title-sm text-on-surface font-semibold">
+                        Jadwal Pasokan Berkala
+                    </h3>
+                    @if ($listing->status !== 'DIARSIPKAN')
+                        <x-ui.button href="{{ route('seller.schedules.create', ['listing' => $listing->id_listings]) }}" variant="secondary" size="sm">
+                            + Atur Jadwal
+                        </x-ui.button>
+                    @endif
+                </div>
+
+                <div class="space-y-2.5">
+                    @forelse ($listing->activeSupplySchedules as $sched)
+                        <div class="p-3 border border-border rounded-md flex items-center justify-between gap-2">
+                            <div>
+                                <p class="font-semibold text-body-sm text-on-surface">
+                                    {{ $sched->frekuensi?->label() }} · {{ \App\Support\Format::kg($sched->volume_per_periode_kg) }}
+                                </p>
+                                <p class="text-body-xs text-on-surface-muted">
+                                    Mulai {{ \App\Support\Format::date($sched->mulai) }}
+                                </p>
+                            </div>
+                            <x-ui.button href="{{ route('seller.schedules.edit', $sched) }}" variant="ghost" size="sm">
+                                Ubah
+                            </x-ui.button>
+                        </div>
+                    @empty
+                        <p class="text-body-sm text-on-surface-muted">Belum ada jadwal pasokan aktif.</p>
+                    @endforelse
+                </div>
+            </x-ui.card>
+
             <x-ui.card>
                 <h3 class="text-title-sm text-on-surface font-semibold mb-4 border-b border-border pb-2">
                     Bukti & Dokumen Kepatuhan
