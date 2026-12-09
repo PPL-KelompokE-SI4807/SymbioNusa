@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Enums\OrderStatus;
 use App\Models\PurchaseOrder;
+use App\Models\Review;
 use App\Models\User;
 
 class ReviewPolicy
@@ -24,6 +25,18 @@ class ReviewPolicy
             'SELLER' => $user->id_company === $order->companies_id_seller,
             default => false,
         };
+    }
+
+    public function update(User $user, Review $review): bool
+    {
+        $createdAt = $review->dibuat_pada;
+
+        return $user->id_company !== null
+            && $user->id_company === $review->companies_id_company
+            && $createdAt !== null
+            && now()->lte($createdAt->addDays(7))
+            && $review->purchaseOrder !== null
+            && $this->create($user, $review->purchaseOrder);
     }
 
     public function delete(User $user): bool

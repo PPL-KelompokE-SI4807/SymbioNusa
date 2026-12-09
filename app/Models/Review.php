@@ -2,11 +2,17 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Database\Factories\ReviewFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int $purchase_orders_id_purchase_order
+ * @property int $companies_id_company
+ * @property CarbonImmutable|null $dibuat_pada
+ */
 class Review extends Model
 {
     /** @use HasFactory<ReviewFactory> */
@@ -30,6 +36,7 @@ class Review extends Model
     {
         return [
             'rating' => 'integer',
+            'dibuat_pada' => 'immutable_datetime',
         ];
     }
 
