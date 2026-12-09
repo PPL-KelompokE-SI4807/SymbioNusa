@@ -84,7 +84,7 @@
                     <p class="mt-0.5 text-label-md font-bold text-ink">{{ $schedule->listing?->judul }}</p>
                     <p class="mt-0.5 text-body-sm text-meta">
                         {{ $schedule->listing?->category?->nama ?? '–' }} · Kapasitas diumumkan:
-                        <strong class="text-ink">{{ Format::kg($schedule->listing?->volume_kg) }}</strong>
+                        <strong class="text-ink">{{ Format::kgDecimal($schedule->listing?->volume_kg) }}</strong>
                     </p>
                 </div>
             @else
@@ -93,7 +93,7 @@
                         <option value="">Pilih listing material...</option>
                         @foreach ($listings as $item)
                             <option value="{{ $item->id_listings }}" @selected((string) $defaultListingId === (string) $item->id_listings)>
-                                {{ $item->judul }} (Kapasitas {{ Format::kg($item->volume_kg) }})
+                                {{ $item->judul }} (Kapasitas {{ Format::kgDecimal($item->volume_kg) }})
                             </option>
                         @endforeach
                     </x-ui.select>

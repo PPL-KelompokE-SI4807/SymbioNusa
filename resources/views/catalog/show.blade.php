@@ -95,7 +95,7 @@
                                     <div class="flex items-center gap-2">
                                         <x-ui.badge :variant="$sched->status->badge()">{{ $sched->status->label() }}</x-ui.badge>
                                         <span class="font-semibold text-body-sm text-on-surface">
-                                            {{ $sched->frekuensi?->label() }} · {{ \App\Support\Format::kg($sched->volume_per_periode_kg) }} / periode
+                                            {{ $sched->frekuensi?->label() }} · {{ \App\Support\Format::kgDecimal($sched->volume_per_periode_kg) }} / periode
                                         </span>
                                     </div>
                                     <span class="text-body-xs text-on-surface-muted">

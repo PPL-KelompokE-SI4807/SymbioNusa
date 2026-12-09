@@ -14,7 +14,56 @@
 
 @section('content')
     <x-app.kaca>
-        <div class="space-y-6">
+        <div
+            class="space-y-6"
+            x-data="{
+                stopDialog: {
+                    open: false,
+                    action: '',
+                    listing: '',
+                    period: '',
+                    volume: '',
+                    triggerEl: null,
+                },
+                openStopDialog(payload, triggerEl) {
+                    this.stopDialog = {
+                        open: true,
+                        action: payload.action,
+                        listing: payload.listing,
+                        period: payload.period,
+                        volume: payload.volume,
+                        triggerEl: triggerEl || null,
+                    };
+                    this.$nextTick(() => this.$refs.cancelStopBtn?.focus());
+                },
+                closeStopDialog() {
+                    const trigger = this.stopDialog.triggerEl;
+                    this.stopDialog.open = false;
+                    this.$nextTick(() => trigger?.focus());
+                },
+                handleStopDialogKeydown(event) {
+                    if (!this.stopDialog.open) return;
+                    if (event.key === 'Escape') {
+                        event.preventDefault();
+                        this.closeStopDialog();
+                        return;
+                    }
+                    if (event.key === 'Tab') {
+                        const first = this.$refs.cancelStopBtn;
+                        const last = this.$refs.confirmStopBtn;
+                        if (!first || !last) return;
+                        if (event.shiftKey && document.activeElement === first) {
+                            event.preventDefault();
+                            last.focus();
+                        } else if (!event.shiftKey && document.activeElement === last) {
+                            event.preventDefault();
+                            first.focus();
+                        }
+                    }
+                }
+            }"
+            @keydown.window="handleStopDialogKeydown($event)"
+        >
             <x-ui.page-header
                 title="Jadwal Pasokan Berkala"
                 subtitle="Atur jadwal pasokan berulang agar pembeli mengetahui perkiraan ketersediaan material."
@@ -47,7 +96,7 @@
                 />
                 <x-ui.kpi
                     label="Proyeksi 3 bulan"
-                    :value="Format::kg($summary['total_three_month_kg'])"
+                    :value="Format::kgDecimal($summary['total_three_month_kg'])"
                     helper="Estimasi total terjadwal"
                 />
                 <x-ui.kpi
@@ -145,7 +194,7 @@
                                     @foreach ($day['events'] as $ev)
                                         <li class="flex items-center justify-between gap-2 text-body-sm">
                                             <span class="truncate font-medium text-ink">{{ $ev['judul'] }}</span>
-                                            <span class="shrink-0 tabular-nums text-meta">{{ Format::kg($ev['volume_kg']) }}</span>
+                                            <span class="shrink-0 tabular-nums text-meta">{{ Format::kgDecimal($ev['volume_kg']) }}</span>
                                         </li>
                                     @endforeach
                                 </ul>
@@ -188,9 +237,9 @@
                                                 @foreach (array_slice($day['events'], 0, 2) as $ev)
                                                     <div
                                                         class="truncate rounded-[6px] border border-line-strong bg-primary-soft px-1.5 py-0.5 text-[12px] font-medium text-primary"
-                                                        title="{{ $ev['judul'] }} · {{ Format::kg($ev['volume_kg']) }} ({{ $ev['frekuensi'] }})"
+                                                        title="{{ $ev['judul'] }} · {{ Format::kgDecimal($ev['volume_kg']) }} ({{ $ev['frekuensi'] }})"
                                                     >
-                                                        {{ Format::number($ev['volume_kg']) }} kg · {{ $ev['judul'] }}
+                                                        {{ Format::kgDecimal($ev['volume_kg']) }} · {{ $ev['judul'] }}
                                                     </div>
                                                 @endforeach
                                                 @if (count($day['events']) > 2)
@@ -220,7 +269,7 @@
                                         <p class="text-body-sm text-meta">{{ Format::number($row['occurrences']) }} kali pasokan</p>
                                     </div>
                                     <p class="text-label-md font-bold tabular-nums text-primary">
-                                        {{ Format::kg($row['total_kg']) }}
+                                        {{ Format::kgDecimal($row['total_kg']) }}
                                     </p>
                                 </div>
                                 <div class="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-track" role="progressbar" aria-valuenow="{{ $row['pct'] }}" aria-valuemin="0" aria-valuemax="100" aria-label="Proyeksi {{ $row['label'] }}">
@@ -272,10 +321,10 @@
                                     {{ $schedule->frekuensi?->label() ?? '–' }}
                                 </td>
                                 <td class="px-4 py-3.5 text-right font-semibold tabular-nums text-ink">
-                                    {{ Format::kg($schedule->volume_per_periode_kg) }}
+                                    {{ Format::kgDecimal($schedule->volume_per_periode_kg) }}
                                 </td>
                                 <td class="px-4 py-3.5 text-right tabular-nums text-meta">
-                                    {{ $schedule->listing ? Format::kg($schedule->listing->volume_kg) : '–' }}
+                                    {{ $schedule->listing ? Format::kgDecimal($schedule->listing->volume_kg) : '–' }}
                                 </td>
                                 <td class="px-4 py-3.5 text-body-sm text-ink">
                                     <span>{{ Format::date($schedule->mulai) }}</span>
@@ -289,20 +338,27 @@
                                 </td>
                                 <td class="px-4 py-3.5 text-right">
                                     @if ($schedule->isActive())
+                                        @php
+                                            $stopPayload = [
+                                                'action' => route('seller.schedules.stop', $schedule),
+                                                'listing' => $schedule->listing?->judul ?? 'Listing Material',
+                                                'period' => ($schedule->frekuensi?->label() ?? 'Jadwal').' · '.Format::date($schedule->mulai).' – '.($schedule->selesai ? Format::date($schedule->selesai) : 'Berkelanjutan'),
+                                                'volume' => Format::kgDecimal($schedule->volume_per_periode_kg).' / periode',
+                                            ];
+                                        @endphp
                                         <div class="flex items-center justify-end gap-2">
                                             <x-ui.button href="{{ route('seller.schedules.edit', $schedule) }}" variant="secondary" size="sm">
                                                 Ubah
                                             </x-ui.button>
-                                            <form
-                                                method="POST"
-                                                action="{{ route('seller.schedules.stop', $schedule) }}"
-                                                onsubmit="return confirm('Hentikan jadwal pasokan ini? Jadwal yang sudah dihentikan tidak dapat diaktifkan kembali.')"
+                                            <x-ui.button
+                                                type="button"
+                                                variant="danger"
+                                                size="sm"
+                                                data-stop-payload="{{ json_encode($stopPayload, JSON_THROW_ON_ERROR) }}"
+                                                x-on:click="openStopDialog(JSON.parse($el.dataset.stopPayload), $el)"
                                             >
-                                                @csrf
-                                                <x-ui.button type="submit" variant="danger" size="sm">
-                                                    Hentikan
-                                                </x-ui.button>
-                                            </form>
+                                                Hentikan
+                                            </x-ui.button>
                                         </div>
                                     @else
                                         <span class="text-body-sm text-meta">Dihentikan</span>
@@ -319,6 +375,60 @@
                     </div>
                 @endif
             </x-ui.card>
+
+            {{-- Dialog Konfirmasi Kaca Penghentian Jadwal --}}
+            <div
+                x-show="stopDialog.open"
+                x-cloak
+                class="fixed inset-0 z-50 flex items-center justify-center p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="stop-schedule-title"
+                aria-describedby="stop-schedule-desc"
+            >
+                <div
+                    class="fixed inset-0 bg-ink/40 backdrop-blur-sm"
+                    aria-hidden="true"
+                    @click="closeStopDialog()"
+                ></div>
+
+                <div class="relative z-10 w-full max-w-md rounded-[20px] border border-line bg-surface p-6 shadow-xl">
+                    <h2 id="stop-schedule-title" class="text-title-md font-bold text-ink">
+                        Hentikan jadwal pasokan?
+                    </h2>
+                    <p id="stop-schedule-desc" class="mt-2 text-body-sm text-meta">
+                        Jadwal yang sudah dihentikan <strong class="text-ink">tidak dapat diaktifkan kembali</strong> dan tidak akan muncul sebagai pasokan aktif bagi pembeli.
+                    </p>
+
+                    <div class="mt-4 rounded-[14px] border border-line bg-field p-3.5 text-body-sm space-y-1">
+                        <p class="font-bold text-ink" x-text="stopDialog.listing"></p>
+                        <p class="text-meta" x-text="stopDialog.period"></p>
+                        <p class="font-semibold tabular-nums text-ink" x-text="stopDialog.volume"></p>
+                    </div>
+
+                    <div class="mt-6 flex flex-wrap items-center justify-end gap-2">
+                        <x-ui.button
+                            type="button"
+                            variant="secondary"
+                            x-ref="cancelStopBtn"
+                            @click="closeStopDialog()"
+                        >
+                            Batal
+                        </x-ui.button>
+
+                        <form method="POST" :action="stopDialog.action">
+                            @csrf
+                            <x-ui.button
+                                type="submit"
+                                variant="danger"
+                                x-ref="confirmStopBtn"
+                            >
+                                Hentikan
+                            </x-ui.button>
+                        </form>
+                    </div>
+                </div>
+            </div>
         </div>
     </x-app.kaca>
 @endsection

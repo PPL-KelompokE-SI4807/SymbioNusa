@@ -143,7 +143,7 @@
                         <div class="p-3 border border-border rounded-md flex items-center justify-between gap-2">
                             <div>
                                 <p class="font-semibold text-body-sm text-on-surface">
-                                    {{ $sched->frekuensi?->label() }} · {{ \App\Support\Format::kg($sched->volume_per_periode_kg) }}
+                                    {{ $sched->frekuensi?->label() }} · {{ \App\Support\Format::kgDecimal($sched->volume_per_periode_kg) }}
                                 </p>
                                 <p class="text-body-xs text-on-surface-muted">
                                     Mulai {{ \App\Support\Format::date($sched->mulai) }}
