@@ -10,10 +10,16 @@ use App\Models\Payment;
 use App\Models\PurchaseOrder;
 use App\Models\RfqContract;
 use App\Models\User;
+use App\Services\Notification\NotificationService;
+use App\Services\Payment\PaymentService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Mockery;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 use Tests\TestCase;
 
 #[Group('SYM-11')]
@@ -108,12 +114,94 @@ class PaymentTest extends TestCase
         $this->assertNotNull($payment);
         $this->assertNotNull($payment->bukti_url);
         Storage::disk('local')->assertExists($payment->bukti_url);
+        $this->assertSame(1, $this->invoice->payments()->count());
+        $this->assertSame([$payment->bukti_url], Storage::disk('local')->allFiles('payments'));
 
         // Notifikasi ke Seller tercatat
         $this->assertDatabaseHas('notifications', [
             'users_id_user' => $this->seller->id_user,
             'jenis' => 'pembayaran.diunggah',
         ]);
+    }
+
+    public function test_file_dihapus_saat_transaksi_unggah_gagal_setelah_file_dan_record_dibuat(): void
+    {
+        $failure = new RuntimeException('Kegagalan notifikasi sebelum commit.');
+        $notification = Mockery::mock(NotificationService::class);
+        $notification->shouldReceive('send')->once()->andReturnUsing(function () use ($failure): never {
+            $payment = $this->invoice->payments()->sole();
+            Storage::disk('local')->assertExists($payment->bukti_url);
+
+            throw $failure;
+        });
+
+        try {
+            (new PaymentService($notification))->createPayment(
+                $this->invoice,
+                ['tgl_transfer' => now()->toDateString(), 'nominal' => 15000000],
+                UploadedFile::fake()->create('bukti_gagal.jpg', 100, 'image/jpeg'),
+                $this->buyer,
+            );
+            $this->fail('Transaksi seharusnya gagal.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame([], Storage::disk('local')->allFiles('payments'));
+        $this->assertSame(0, $this->invoice->payments()->count());
+        $this->assertSame('TERBIT', $this->invoice->refresh()->status);
+        $this->assertSame(OrderStatus::INVOICED, $this->purchaseOrder->refresh()->status);
+    }
+
+    public function test_retry_unggah_hanya_menyisakan_file_dari_percobaan_yang_berhasil(): void
+    {
+        $manager = DB::getFacadeRoot();
+        $connection = DB::connection();
+        $firstPath = null;
+        $failure = new RuntimeException('Simulasi kegagalan tepat sebelum commit.');
+
+        // Test memakai transaksi induk. Simulasikan retry Laravel dengan dua transaksi
+        // nyata di dalamnya, dan paksa rollback pertama setelah callback selesai.
+        $database = Mockery::mock($manager);
+        $database->shouldReceive('transaction')->once()->andReturnUsing(
+            function (callable $callback, int $attempts) use ($connection, $failure, &$firstPath): Payment {
+                $this->assertSame(3, $attempts);
+
+                try {
+                    $connection->transaction(function () use ($callback, $failure, &$firstPath): never {
+                        $firstPayment = $callback();
+                        $firstPath = $firstPayment->bukti_url;
+                        Storage::disk('local')->assertExists($firstPath);
+
+                        throw $failure;
+                    });
+                } catch (RuntimeException $exception) {
+                    $this->assertSame($failure, $exception);
+                }
+
+                $this->assertSame(0, $this->invoice->payments()->count());
+
+                return $connection->transaction($callback);
+            }
+        );
+
+        DB::swap($database);
+        try {
+            $payment = app(PaymentService::class)->createPayment(
+                $this->invoice,
+                ['tgl_transfer' => now()->toDateString(), 'nominal' => 15000000],
+                UploadedFile::fake()->create('bukti_retry.jpg', 100, 'image/jpeg'),
+                $this->buyer,
+            );
+        } finally {
+            DB::swap($manager);
+        }
+
+        $this->assertNotNull($firstPath);
+        Storage::disk('local')->assertMissing($firstPath);
+        $this->assertSame($payment->getKey(), $this->invoice->payments()->sole()->getKey());
+        Storage::disk('local')->assertExists($payment->bukti_url);
+        $this->assertSame([$payment->bukti_url], Storage::disk('local')->allFiles('payments'));
     }
 
     /**
@@ -370,5 +458,126 @@ class PaymentTest extends TestCase
             ->get(route('payments.proof', $payment));
 
         $responseSeller->assertOk();
+    }
+
+    /**
+     * Regresi SYM-10/SYM-11: Unggah bukti pembayaran ditolak bila invoice sudah VOID (jalur HTTP & Service).
+     */
+    public function test_unggah_bukti_ditolak_bila_invoice_sudah_void_dan_berkas_tidak_disimpan(): void
+    {
+        $staleInvoice = clone $this->invoice;
+
+        $this->invoice->status = 'VOID';
+        $this->invoice->save();
+
+        $file = UploadedFile::fake()->create('bukti_void.jpg', 150, 'image/jpeg');
+
+        $payload = [
+            'tgl_transfer' => now()->toDateString(),
+            'nominal' => 15000000.00,
+            'bank_asal' => 'BCA',
+            'nomor_rekening_asal' => '1234567890',
+            'nama_rekening_asal' => 'PT Pembeli Sukses',
+            'bukti' => $file,
+        ];
+
+        // Jalur HTTP ditolak oleh Policy sebelum menyentuh storage
+        $this->actingAs($this->buyer)
+            ->get(route('buyer.invoices.pay', $this->invoice))
+            ->assertForbidden();
+
+        $this->actingAs($this->buyer)
+            ->post(route('buyer.invoices.store', $this->invoice), $payload)
+            ->assertForbidden();
+
+        $this->assertSame([], Storage::disk('local')->allFiles('payments'));
+        $this->assertDatabaseMissing('payments', [
+            'invoices_id_invoice' => $this->invoice->id_invoice,
+        ]);
+
+        // Jalur Service (simulasi race condition: objek invoice masih TERBIT di memori, tetapi DB sudah VOID)
+        try {
+            app(PaymentService::class)->createPayment($staleInvoice, $payload, $file, $this->buyer);
+            $this->fail('Seharusnya melempar ValidationException saat invoice di DB sudah VOID.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('invoice', $e->errors());
+        }
+
+        $this->assertSame([], Storage::disk('local')->allFiles('payments'));
+        $this->assertDatabaseMissing('payments', [
+            'invoices_id_invoice' => $this->invoice->id_invoice,
+        ]);
+    }
+
+    /**
+     * Regresi SYM-10/SYM-11: Verifikasi bukti pembayaran ditolak bila invoice sudah VOID (jalur HTTP & Service).
+     */
+    public function test_verifikasi_bukti_ditolak_bila_invoice_sudah_void(): void
+    {
+        $payment = Payment::factory()->menunggu()->create([
+            'invoices_id_invoice' => $this->invoice->id_invoice,
+            'nominal' => 15000000.00,
+        ]);
+
+        // Muat relasi awal di memori sebelum invoice di-VOID pada DB
+        $stalePayment = Payment::with('invoice')->findOrFail($payment->id_payment);
+
+        $this->invoice->status = 'VOID';
+        $this->invoice->save();
+
+        // Jalur HTTP ditolak oleh Policy
+        $this->actingAs($this->seller)
+            ->get(route('seller.payments.verify', $payment->refresh()))
+            ->assertForbidden();
+
+        $this->actingAs($this->seller)
+            ->post(route('seller.payments.processVerify', $payment), ['status' => 'VALID'])
+            ->assertForbidden();
+
+        // Jalur Service (simulasi race condition dengan void di DB)
+        try {
+            app(PaymentService::class)->verifyPayment($stalePayment, 'VALID', null, $this->seller);
+            $this->fail('Seharusnya melempar ValidationException saat invoice di DB sudah VOID.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('invoice', $e->errors());
+        }
+
+        $payment->refresh();
+        $this->invoice->refresh();
+        $this->purchaseOrder->refresh();
+
+        $this->assertEquals(PaymentVerificationStatus::MENUNGGU, $payment->status_verifikasi);
+        $this->assertEquals('VOID', $this->invoice->status);
+        $this->assertSame(OrderStatus::INVOICED, $this->purchaseOrder->status);
+        $this->assertDatabaseMissing('order_status_history', [
+            'purchase_orders_id_purchase_order' => $this->purchaseOrder->id_purchase_order,
+            'ke' => 'DIBAYAR',
+        ]);
+    }
+
+    /**
+     * Regresi SYM-11: Verifikasi melalui service ditolak bila status bukti tidak lagi MENUNGGU.
+     */
+    public function test_verifikasi_melalui_service_ditolak_bila_bukti_tidak_lagi_menunggu(): void
+    {
+        $payment = Payment::factory()->ditolak('Buram')->create([
+            'invoices_id_invoice' => $this->invoice->id_invoice,
+            'nominal' => 15000000.00,
+        ]);
+
+        try {
+            app(PaymentService::class)->verifyPayment($payment, 'VALID', null, $this->seller);
+            $this->fail('Seharusnya melempar ValidationException saat status bukti bukan MENUNGGU.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('status', $e->errors());
+        }
+
+        $payment->refresh();
+        $this->invoice->refresh();
+        $this->purchaseOrder->refresh();
+
+        $this->assertEquals(PaymentVerificationStatus::DITOLAK, $payment->status_verifikasi);
+        $this->assertEquals('TERBIT', $this->invoice->status);
+        $this->assertSame(OrderStatus::INVOICED, $this->purchaseOrder->status);
     }
 }
