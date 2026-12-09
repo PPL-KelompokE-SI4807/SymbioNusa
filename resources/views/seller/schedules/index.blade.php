@@ -238,80 +238,80 @@
 
             {{-- Tabel Daftar Jadwal --}}
             <x-ui.card title="Daftar jadwal pasokan" :padding="false" data-rise style="--i: 5">
-                <x-ui.table label="Daftar jadwal pasokan berkala">
-                    <x-slot:head>
-                        <th class="px-4">Listing Material</th>
-                        <th class="px-4">Frekuensi</th>
-                        <th class="px-4 text-right">Volume / Periode</th>
-                        <th class="px-4 text-right">Kapasitas Listing</th>
-                        <th class="px-4">Rentang Tanggal</th>
-                        <th class="px-4">Status</th>
-                        <th class="px-4 text-right">Aksi</th>
-                    </x-slot:head>
+                @if ($schedules->isEmpty())
+                    <div class="px-4 py-10 text-center text-body-md text-meta">
+                        Belum ada jadwal pasokan berkala yang tercatat.
+                    </div>
+                @else
+                    <x-ui.table label="Daftar jadwal pasokan berkala">
+                        <x-slot:head>
+                            <th class="px-4">Listing Material</th>
+                            <th class="px-4">Frekuensi</th>
+                            <th class="px-4 text-right">Volume / Periode</th>
+                            <th class="px-4 text-right">Kapasitas Listing</th>
+                            <th class="px-4">Rentang Tanggal</th>
+                            <th class="px-4">Status</th>
+                            <th class="px-4 text-right">Aksi</th>
+                        </x-slot:head>
 
-                    @forelse ($schedules as $schedule)
-                        <tr class="border-t border-line hover:bg-primary-soft">
-                            <td class="px-4 py-3.5">
-                                @if ($schedule->listing)
-                                    <a href="{{ route('seller.listings.show', $schedule->listing) }}" class="font-bold text-ink hover:underline">
-                                        {{ $schedule->listing->judul }}
-                                    </a>
-                                    <div class="text-body-sm text-meta">
-                                        {{ $schedule->listing->category?->nama ?? '–' }}
-                                    </div>
-                                @else
+                        @foreach ($schedules as $schedule)
+                            <tr class="border-t border-line hover:bg-primary-soft">
+                                <td class="px-4 py-3.5">
+                                    @if ($schedule->listing)
+                                        <a href="{{ route('seller.listings.show', $schedule->listing) }}" class="font-bold text-ink hover:underline">
+                                            {{ $schedule->listing->judul }}
+                                        </a>
+                                        <div class="text-body-sm text-meta">
+                                            {{ $schedule->listing->category?->nama ?? '–' }}
+                                        </div>
+                                    @else
+                                        <span class="text-meta">–</span>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3.5 text-body-md text-ink">
+                                    {{ $schedule->frekuensi?->label() ?? '–' }}
+                                </td>
+                                <td class="px-4 py-3.5 text-right font-semibold tabular-nums text-ink">
+                                    {{ Format::kg($schedule->volume_per_periode_kg) }}
+                                </td>
+                                <td class="px-4 py-3.5 text-right tabular-nums text-meta">
+                                    {{ $schedule->listing ? Format::kg($schedule->listing->volume_kg) : '–' }}
+                                </td>
+                                <td class="px-4 py-3.5 text-body-sm text-ink">
+                                    <span>{{ Format::date($schedule->mulai) }}</span>
                                     <span class="text-meta">–</span>
-                                @endif
-                            </td>
-                            <td class="px-4 py-3.5 text-body-md text-ink">
-                                {{ $schedule->frekuensi?->label() ?? '–' }}
-                            </td>
-                            <td class="px-4 py-3.5 text-right font-semibold tabular-nums text-ink">
-                                {{ Format::kg($schedule->volume_per_periode_kg) }}
-                            </td>
-                            <td class="px-4 py-3.5 text-right tabular-nums text-meta">
-                                {{ $schedule->listing ? Format::kg($schedule->listing->volume_kg) : '–' }}
-                            </td>
-                            <td class="px-4 py-3.5 text-body-sm text-ink">
-                                <span>{{ Format::date($schedule->mulai) }}</span>
-                                <span class="text-meta">–</span>
-                                <span>{{ $schedule->selesai ? Format::date($schedule->selesai) : 'Berkelanjutan' }}</span>
-                            </td>
-                            <td class="px-4 py-3.5">
-                                <x-ui.badge :variant="$schedule->status->badge()">
-                                    {{ $schedule->status->label() }}
-                                </x-ui.badge>
-                            </td>
-                            <td class="px-4 py-3.5 text-right">
-                                @if ($schedule->isActive())
-                                    <div class="flex items-center justify-end gap-2">
-                                        <x-ui.button href="{{ route('seller.schedules.edit', $schedule) }}" variant="secondary" size="sm">
-                                            Ubah
-                                        </x-ui.button>
-                                        <form
-                                            method="POST"
-                                            action="{{ route('seller.schedules.stop', $schedule) }}"
-                                            onsubmit="return confirm('Hentikan jadwal pasokan ini? Jadwal yang sudah dihentikan tidak dapat diaktifkan kembali.')"
-                                        >
-                                            @csrf
-                                            <x-ui.button type="submit" variant="danger" size="sm">
-                                                Hentikan
+                                    <span>{{ $schedule->selesai ? Format::date($schedule->selesai) : 'Berkelanjutan' }}</span>
+                                </td>
+                                <td class="px-4 py-3.5">
+                                    <x-ui.badge :variant="$schedule->status->badge()">
+                                        {{ $schedule->status->label() }}
+                                    </x-ui.badge>
+                                </td>
+                                <td class="px-4 py-3.5 text-right">
+                                    @if ($schedule->isActive())
+                                        <div class="flex items-center justify-end gap-2">
+                                            <x-ui.button href="{{ route('seller.schedules.edit', $schedule) }}" variant="secondary" size="sm">
+                                                Ubah
                                             </x-ui.button>
-                                        </form>
-                                    </div>
-                                @else
-                                    <span class="text-body-sm text-meta">Dihentikan</span>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" class="px-4 py-10 text-center text-body-md text-meta">
-                                Belum ada jadwal pasokan berkala yang tercatat.
-                            </td>
-                        </tr>
-                    @endforelse
-                </x-ui.table>
+                                            <form
+                                                method="POST"
+                                                action="{{ route('seller.schedules.stop', $schedule) }}"
+                                                onsubmit="return confirm('Hentikan jadwal pasokan ini? Jadwal yang sudah dihentikan tidak dapat diaktifkan kembali.')"
+                                            >
+                                                @csrf
+                                                <x-ui.button type="submit" variant="danger" size="sm">
+                                                    Hentikan
+                                                </x-ui.button>
+                                            </form>
+                                        </div>
+                                    @else
+                                        <span class="text-body-sm text-meta">Dihentikan</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </x-ui.table>
+                @endif
 
                 @if ($schedules->hasPages())
                     <div class="border-t border-line px-4 py-3 sm:px-6">

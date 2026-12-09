@@ -34,4 +34,9 @@ langsung kerjakan PBI 10 saja
 
 ## Bukti
 - Commit/PR: Menunggu persetujuan Haris untuk commit bertahap, push ke `origin/haris`, dan PR ke `staging`.
-- Test: `php artisan test --group=SYM-14` (9 passed, 48 assertions), `php artisan test`, Pint, Larastan, dan `npm run build`.
+- Test:
+  - `php artisan test --group=SYM-14` -> 9 passed (48 assertions, 3.4s)
+  - `php artisan test` -> 222 passed (1068 assertions, 81.5s)
+  - `php vendor/bin/pint --test` -> passed
+  - `php vendor/bin/phpstan analyse --memory-limit=1G --no-progress` -> passed (0 errors)
+  - `npm run build` -> built cleanly in 13.35s
