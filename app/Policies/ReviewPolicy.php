@@ -14,6 +14,19 @@ class ReviewPolicy
         return $user->activeRole() === 'ADMIN';
     }
 
+    public function viewHistory(User $user): bool
+    {
+        return $user->id_company !== null && in_array($user->activeRole(), ['BUYER', 'SELLER'], true);
+    }
+
+    public function view(User $user, Review $review): bool
+    {
+        return $user->id_company !== null
+            && $user->id_company === $review->companies_id_company
+            && $review->purchaseOrder !== null
+            && $this->create($user, $review->purchaseOrder);
+    }
+
     public function create(User $user, PurchaseOrder $order): bool
     {
         if ($order->status !== OrderStatus::SELESAI || $user->id_company === null) {
@@ -31,12 +44,9 @@ class ReviewPolicy
     {
         $createdAt = $review->dibuat_pada;
 
-        return $user->id_company !== null
-            && $user->id_company === $review->companies_id_company
-            && $createdAt !== null
+        return $createdAt !== null
             && now()->lte($createdAt->addDays(7))
-            && $review->purchaseOrder !== null
-            && $this->create($user, $review->purchaseOrder);
+            && $this->view($user, $review);
     }
 
     public function delete(User $user): bool

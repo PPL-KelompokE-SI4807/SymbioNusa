@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
-use App\Http\Requests\StoreReviewRequest;
 use App\Models\OrderStatusHistory;
 use App\Models\PurchaseOrder;
 use App\Models\Review;
@@ -12,9 +11,7 @@ use App\Services\Review\ReviewModerationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -25,10 +22,6 @@ class ReviewModerationTest extends TestCase
 
     public function test_review_submission_is_rejected_even_after_the_review_is_moderated(): void
     {
-        Route::post('/test/orders/{purchaseOrder}/reviews',
-            fn (PurchaseOrder $purchaseOrder, StoreReviewRequest $request) => response()->noContent(),
-        )->middleware(SubstituteBindings::class);
-
         $review = Review::factory()->create();
         $buyer = User::factory()->buyer($review->authorCompany)->create();
         $seller = User::factory()->seller($review->targetCompany)->create();
@@ -37,7 +30,7 @@ class ReviewModerationTest extends TestCase
             'companies_id_buyer' => $buyer->id_company,
             'status' => OrderStatus::SELESAI,
         ]);
-        $url = '/test/orders/'.$review->purchase_orders_id_purchase_order.'/reviews';
+        $url = route('reviews.store', $review->purchase_orders_id_purchase_order);
         $ratings = ['rating_mutu' => 4, 'rating_ketepatan' => 5, 'rating_komunikasi' => 3];
 
         $this->actingAs($buyer)->postJson($url, $ratings)->assertUnprocessable()->assertJsonValidationErrors('ulasan');
@@ -46,8 +39,13 @@ class ReviewModerationTest extends TestCase
 
         $this->assertDatabaseMissing('reviews', ['id_review' => $review->getKey()]);
         $this->postJson($url, $ratings)->assertUnprocessable()->assertJsonValidationErrors('ulasan');
-        $this->postJson('/test/orders/'.$otherOrder->getKey().'/reviews', $ratings)->assertNoContent();
-        $this->actingAs($seller)->postJson($url, $ratings)->assertNoContent();
+        $this->get($url)->assertRedirect(route('reviews.index'))->assertSessionHas('review_notice');
+        $this->post(route('reviews.store', $otherOrder), $ratings)->assertRedirect();
+        $this->actingAs($seller)->post($url, $ratings)->assertRedirect();
+        $this->assertDatabaseHas('reviews', [
+            'purchase_orders_id_purchase_order' => $review->purchase_orders_id_purchase_order,
+            'companies_id_company' => $seller->id_company,
+        ]);
     }
 
     public function test_admin_deletes_the_review_and_preserves_the_audit_snapshot(): void
