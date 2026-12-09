@@ -152,6 +152,7 @@ class PurchaseOrderController extends Controller
             'seller',
             'buyer',
             'statusHistory.user',
+            'invoice',
             'inspections',
         ]);
 
