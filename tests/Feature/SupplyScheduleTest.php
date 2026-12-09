@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\SupplySchedule\SupplyScheduleService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -228,7 +229,7 @@ class SupplyScheduleTest extends TestCase
                 'volume_per_periode_kg' => 300.00,
                 'mulai' => now()->addDays(2)->toDateString(),
             ])
-            ->assertSessionHasErrors('frekuensi');
+            ->assertForbidden();
     }
 
     public function test_peran_tidak_berhak_perusahaan_belum_terverifikasi_dan_seller_lain_ditolak(): void
@@ -347,5 +348,261 @@ class SupplyScheduleTest extends TestCase
         $this->assertSame(4, $dashboard['projection'][0]['occurrences']);
         $this->assertSame(0.0, $dashboard['projection'][1]['total_kg']);
         $this->assertSame(1000.0, $dashboard['summary']['total_three_month_kg']);
+    }
+
+    public function test_service_menjaga_kapasitas_di_dalam_transaksi_create_dan_update(): void
+    {
+        $service = app(SupplyScheduleService::class);
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 5000.00,
+        ]);
+
+        $first = $service->createSchedule([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN->value,
+            'volume_per_periode_kg' => 3000.00,
+            'mulai' => '2026-12-10',
+            'selesai' => null,
+        ]);
+
+        $second = $service->createSchedule([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::BULANAN->value,
+            'volume_per_periode_kg' => 1500.00,
+            'mulai' => '2026-12-12',
+            'selesai' => null,
+        ]);
+
+        // Create tumpang tindih melebihi sisa kuota harus ditolak oleh service di dalam transaksi.
+        $createRejected = false;
+        try {
+            $service->createSchedule([
+                'listings_id_listings' => $listing->id_listings,
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => 1000.00,
+                'mulai' => '2026-12-15',
+                'selesai' => null,
+            ]);
+        } catch (ValidationException $e) {
+            $createRejected = array_key_exists('volume_per_periode_kg', $e->errors());
+        }
+        $this->assertTrue($createRejected);
+
+        // Update yang masih muat (3000 + 2000 = 5000, mengecualikan $second sendiri) harus berhasil.
+        $updated = $service->updateSchedule($second, [
+            'frekuensi' => SupplyFrequency::BULANAN->value,
+            'volume_per_periode_kg' => 2000.00,
+            'mulai' => '2026-12-12',
+            'selesai' => null,
+        ]);
+        $this->assertSame('2000.00', (string) $updated->volume_per_periode_kg);
+
+        // Update melampaui kapasitas (3000 + 2500 > 5000) harus ditolak.
+        $updateRejected = false;
+        try {
+            $service->updateSchedule($second, [
+                'frekuensi' => SupplyFrequency::BULANAN->value,
+                'volume_per_periode_kg' => 2500.00,
+                'mulai' => '2026-12-12',
+                'selesai' => null,
+            ]);
+        } catch (ValidationException $e) {
+            $updateRejected = array_key_exists('volume_per_periode_kg', $e->errors());
+        }
+        $this->assertTrue($updateRejected);
+        $this->assertSame('3000.00', (string) $first->fresh()?->volume_per_periode_kg);
+    }
+
+    public function test_format_tanggal_salah_pada_create_dan_update_mengembalikan_error_validasi_bukan_500(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 2000.00,
+        ]);
+        $schedule = SupplySchedule::factory()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN,
+            'volume_per_periode_kg' => 400.00,
+            'mulai' => now()->addDay()->toDateString(),
+            'selesai' => null,
+        ]);
+
+        // Create: format mulai salah & format selesai salah
+        $this->actingAs($seller)
+            ->post(route('seller.schedules.store'), [
+                'listings_id_listings' => $listing->id_listings,
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => 400.00,
+                'mulai' => 'tanggal-tidak-valid',
+                'selesai' => 'bukan-tanggal',
+            ])
+            ->assertSessionHasErrors(['mulai', 'selesai']);
+
+        $this->assertSame(1, SupplySchedule::where('listings_id_listings', $listing->id_listings)->count());
+
+        // Update: format mulai & selesai salah tidak melempar HTTP 500 dan tidak mengubah DB
+        $this->actingAs($seller)
+            ->put(route('seller.schedules.update', $schedule), [
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => 500.00,
+                'mulai' => '99-99-9999',
+                'selesai' => 'abc-def',
+            ])
+            ->assertSessionHasErrors(['mulai', 'selesai']);
+
+        $this->assertDatabaseHas('supply_schedules', [
+            'id_supply_schedule' => $schedule->id_supply_schedule,
+            'volume_per_periode_kg' => '400.00',
+        ]);
+    }
+
+    public function test_jadwal_kedaluwarsa_dikeluarkan_dari_pasokan_aktif_tetapi_riwayat_kalender_terjaga(): void
+    {
+        $todayJakarta = Carbon::today('Asia/Jakarta');
+        $yesterdayJakarta = $todayJakarta->copy()->subDay();
+        $pastMonth = $todayJakarta->copy()->subMonthNoOverflow();
+
+        $seller = User::factory()->seller()->create();
+        $buyer = User::factory()->buyer()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'status' => 'PUBLISHED',
+            'volume_kg' => 5000.00,
+        ]);
+
+        // 1. Kedaluwarsa kemarin -> tidak aktif lagi, namun tetap ada di kalender bulan lampau
+        $expired = SupplySchedule::factory()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN,
+            'volume_per_periode_kg' => 111.11,
+            'mulai' => $pastMonth->copy()->startOfMonth()->toDateString(),
+            'selesai' => $yesterdayJakarta->toDateString(),
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        // 2. Selesai hari ini -> masih termasuk aktif
+        $endsToday = SupplySchedule::factory()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN,
+            'volume_per_periode_kg' => 222.22,
+            'mulai' => $todayJakarta->toDateString(),
+            'selesai' => $todayJakarta->toDateString(),
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        // 3. Selesai kosong (berkelanjutan) -> aktif
+        $openEnded = SupplySchedule::factory()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::BULANAN,
+            'volume_per_periode_kg' => 333.33,
+            'mulai' => $todayJakarta->copy()->addDay()->toDateString(),
+            'selesai' => null,
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        // 4. Dihentikan -> tidak aktif
+        $stopped = SupplySchedule::factory()->stopped()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN,
+            'volume_per_periode_kg' => 444.44,
+            'mulai' => $todayJakarta->toDateString(),
+            'selesai' => null,
+        ]);
+
+        // Katalog Buyer hanya menampilkan endsToday dan openEnded
+        $catalogResponse = $this->actingAs($buyer)->get(route('catalog.show', $listing));
+        $catalogResponse->assertOk()
+            ->assertSee('222,22 kg')
+            ->assertSee('333,33 kg')
+            ->assertDontSee('111,11 kg')
+            ->assertDontSee('444,44 kg');
+
+        // Detail listing Seller juga hanya menampilkan yang aktif dan belum kedaluwarsa
+        $this->actingAs($seller)
+            ->get(route('seller.listings.show', $listing))
+            ->assertOk()
+            ->assertSee('222,22 kg')
+            ->assertSee('333,33 kg')
+            ->assertDontSee('111,11 kg')
+            ->assertDontSee('444,44 kg');
+
+        // Ringkasan aktif = 2 (endsToday + openEnded), bukan 3
+        $service = app(SupplyScheduleService::class);
+        $dashboard = $service->getSellerDashboardData((int) $seller->id_company, [
+            'bulan' => $pastMonth->format('Y-m'),
+        ], $todayJakarta);
+
+        $this->assertSame(2, $dashboard['summary']['aktif_count']);
+        $this->assertSame(1, $dashboard['summary']['dihentikan_count']);
+
+        // Kalender bulan lampau tetap memuat periode historis jadwal yang selesai kemarin
+        $pastEventsCount = collect($dashboard['calendar']['weeks'])
+            ->flatten(1)
+            ->flatMap(fn ($day) => $day['events'])
+            ->where('schedule_id', $expired->id_supply_schedule)
+            ->count();
+        $this->assertGreaterThan(0, $pastEventsCount);
+        $this->assertSame(SupplyScheduleStatus::AKTIF, $expired->fresh()?->status);
+        $this->assertNotNull($endsToday->fresh());
+        $this->assertNotNull($openEnded->fresh());
+        $this->assertNotNull($stopped->fresh());
+    }
+
+    public function test_dialog_kaca_penghentian_dan_presisi_volume_dua_desimal(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $buyer = User::factory()->buyer()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'status' => 'PUBLISHED',
+            'judul' => 'Serpih HDPE Bersih',
+            'volume_kg' => 1000.00,
+        ]);
+
+        SupplySchedule::factory()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN,
+            'volume_per_periode_kg' => 456.78,
+            'mulai' => now()->toDateString(),
+            'selesai' => null,
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        SupplySchedule::factory()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::BULANAN,
+            'volume_per_periode_kg' => 0.01,
+            'mulai' => now()->addDay()->toDateString(),
+            'selesai' => null,
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        // Seller index: ada dialog Kaca (tanpa confirm native), urutan Batal sebelum Hentikan, dan desimal terjaga
+        $indexResponse = $this->actingAs($seller)->get(route('seller.schedules.index'));
+        $indexResponse->assertOk()
+            ->assertDontSee('onsubmit="return confirm', false)
+            ->assertDontSee('@js(', false)
+            ->assertSee('role="dialog"', false)
+            ->assertSee('Hentikan jadwal pasokan?')
+            ->assertSee('tidak dapat diaktifkan kembali')
+            ->assertSee('456,78 kg')
+            ->assertSee('0,01 kg');
+
+        $html = $indexResponse->getContent() ?: '';
+        $batalPos = strpos($html, 'x-ref="cancelStopBtn"');
+        $hentikanPos = strpos($html, 'x-ref="confirmStopBtn"');
+        $this->assertNotFalse($batalPos);
+        $this->assertNotFalse($hentikanPos);
+        $this->assertLessThan($hentikanPos, $batalPos);
+
+        // Buyer katalog: 456,78 kg dan 0,01 kg tampil persis
+        $this->actingAs($buyer)
+            ->get(route('catalog.show', $listing))
+            ->assertOk()
+            ->assertSee('456,78 kg')
+            ->assertSee('0,01 kg');
     }
 }
