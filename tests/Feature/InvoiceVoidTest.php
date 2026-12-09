@@ -67,6 +67,73 @@ class InvoiceVoidTest extends TestCase
         app(InvoiceService::class)->void($invoice, $seller, 'Salah tagih.');
     }
 
+    public function test_seller_melakukan_void_melalui_form_dan_meninggalkan_audit(): void
+    {
+        config(['invoices.void_enabled' => true]);
+        $invoice = Invoice::factory()->terbit()->create();
+        $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
+        $list = route('seller.invoices.manage');
+        $action = route('seller.invoices.void', $invoice);
+
+        $this->actingAs($seller)->get($list)->assertOk()->assertSee($action)->assertSee('Alasan void');
+        $this->from($list)->post($action)->assertRedirect($list)->assertSessionHasErrors('alasan');
+        $this->from($list)->post($action, ['alasan' => 'Salah tagih.'])
+            ->assertRedirect($list)->assertSessionHas('success');
+
+        $this->assertSame(InvoiceStatus::VOID, $invoice->refresh()->invoiceStatus());
+        $this->assertSame(OrderStatus::INVOICED, $invoice->purchaseOrder?->status);
+        $this->assertDatabaseHas('audit_logs', [
+            'users_id_user' => $seller->id_user,
+            'aksi' => 'invoice.void',
+            'auditable_type' => 'invoices',
+            'auditable_id' => $invoice->id_invoice,
+            'nilai_lama->status' => 'TERBIT',
+            'nilai_baru->status' => 'VOID',
+            'nilai_baru->alasan' => 'Salah tagih.',
+        ]);
+    }
+
+    public function test_route_void_menolak_seller_lintas_perusahaan(): void
+    {
+        config(['invoices.void_enabled' => true]);
+        $invoice = Invoice::factory()->terbit()->create();
+
+        $this->actingAs(User::factory()->seller()->create())
+            ->post(route('seller.invoices.void', $invoice), ['alasan' => 'Salah tagih.'])
+            ->assertForbidden();
+        $this->assertSame(InvoiceStatus::TERBIT, $invoice->refresh()->invoiceStatus());
+    }
+
+    #[DataProvider('blockingPaymentStatuses')]
+    public function test_route_void_menolak_invoice_dengan_bukti_yang_memblokir(PaymentVerificationStatus $status): void
+    {
+        config(['invoices.void_enabled' => true]);
+        $invoice = Invoice::factory()->terbit()->create();
+        $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
+        Payment::factory()->for($invoice)->create(['status_verifikasi' => $status]);
+
+        $this->actingAs($seller)->from(route('seller.invoices.manage'))
+            ->post(route('seller.invoices.void', $invoice), ['alasan' => 'Salah tagih.'])
+            ->assertRedirect(route('seller.invoices.manage'))
+            ->assertSessionHasErrors('invoice');
+        $this->assertSame(InvoiceStatus::TERBIT, $invoice->refresh()->invoiceStatus());
+        $this->assertDatabaseMissing('audit_logs', [
+            'aksi' => 'invoice.void',
+            'auditable_id' => $invoice->id_invoice,
+        ]);
+    }
+
+    public function test_void_tertutup_sampai_modul_pembayaran_siap(): void
+    {
+        $invoice = Invoice::factory()->terbit()->create();
+        $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
+        $action = route('seller.invoices.void', $invoice);
+
+        $this->actingAs($seller)->get(route('seller.invoices.manage'))->assertOk()->assertDontSee($action);
+        $this->post($action, ['alasan' => 'Salah tagih.'])->assertNotFound();
+        $this->assertSame(InvoiceStatus::TERBIT, $invoice->refresh()->invoiceStatus());
+    }
+
     /** @return array<string, array{PaymentVerificationStatus}> */
     public static function blockingPaymentStatuses(): array
     {

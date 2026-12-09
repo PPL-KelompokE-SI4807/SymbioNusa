@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\PaymentVerificationStatus;
 use App\Http\Requests\IndexSellerInvoiceRequest;
 use App\Http\Requests\StoreInvoiceRequest;
+use App\Http\Requests\VoidInvoiceRequest;
 use App\Models\Invoice;
 use App\Models\PurchaseOrder;
 use App\Services\Invoice\InvoiceService;
@@ -13,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class InvoiceController extends Controller
 {
@@ -77,6 +79,28 @@ class InvoiceController extends Controller
         $invoice->load(['purchaseOrder.buyer', 'purchaseOrder.seller', 'purchaseOrder.rfqContract.listing', 'purchaseOrder.invoiceIssuance']);
 
         return view('invoices.show', ['invoice' => $invoice, 'po' => $invoice->purchaseOrder]);
+    }
+
+    public function download(Invoice $invoice): Response
+    {
+        Gate::authorize('download', $invoice);
+        abort_unless(app()->bound('dompdf.wrapper'), 503, 'Unduhan PDF belum tersedia.');
+
+        $invoice->load(['purchaseOrder.buyer', 'purchaseOrder.seller', 'purchaseOrder.rfqContract.listing', 'purchaseOrder.invoiceIssuance']);
+
+        return app('dompdf.wrapper')
+            ->loadView('invoices.pdf', ['invoice' => $invoice, 'po' => $invoice->purchaseOrder])
+            ->setPaper('a4')
+            ->download("invoice-{$invoice->id_invoice}.pdf");
+    }
+
+    public function void(VoidInvoiceRequest $request, Invoice $invoice, InvoiceService $service): RedirectResponse
+    {
+        abort_unless(config('invoices.void_enabled'), 404);
+
+        $service->void($invoice, $request->user(), $request->string('alasan')->toString());
+
+        return back()->with('success', "Invoice {$invoice->nomor} berhasil di-void.");
     }
 
     public function store(StoreInvoiceRequest $request, InvoiceService $service): RedirectResponse

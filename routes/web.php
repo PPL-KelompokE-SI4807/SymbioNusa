@@ -101,10 +101,12 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/daftar', [InvoiceController::class, 'sellerIndex'])->name('manage');
         Route::get('/terbitkan', [InvoiceController::class, 'create'])->name('create');
         Route::post('/terbitkan', [InvoiceController::class, 'store'])->name('store');
+        Route::post('/{invoice}/void', [InvoiceController::class, 'void'])->name('void');
     });
 
     Route::prefix('invoices')->name('invoices.')->group(function () {
         Route::get('/{invoice}', [InvoiceController::class, 'show'])->name('show');
+        Route::get('/{invoice}/pdf', [InvoiceController::class, 'download'])->name('download');
     });
 
     Route::prefix('buyer/invoices')->name('buyer.invoices.')->group(function () {

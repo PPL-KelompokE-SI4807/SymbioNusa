@@ -58,20 +58,22 @@ class SellerInvoiceList
             'upcoming' => ['count' => 0, 'total' => '0.00'],
             'late_short' => ['count' => 0, 'total' => '0.00'],
             'late_long' => ['count' => 0, 'total' => '0.00'],
+            'paid' => ['count' => 0, 'total' => '0.00'],
             'unpaid' => ['count' => 0, 'total' => '0.00'],
         ];
 
         $groups = $this->forSeller($seller)
-            ->where('status', InvoiceStatus::TERBIT->value)
+            ->whereIn('status', [InvoiceStatus::TERBIT->value, InvoiceStatus::DIBAYAR->value])
             ->toBase()
             ->selectRaw(
                 "CASE
+                    WHEN status = ? THEN 'paid'
                     WHEN jatuh_tempo IS NULL THEN 'undated'
                     WHEN jatuh_tempo >= ? THEN 'upcoming'
                     WHEN jatuh_tempo >= ? THEN 'late_short'
                     ELSE 'late_long'
                  END AS age_bucket, COUNT(*) AS invoice_count, SUM(total) AS invoice_total",
-                [$today->toDateString(), $today->copy()->subDays(3)->toDateString()],
+                [InvoiceStatus::DIBAYAR->value, $today->toDateString(), $today->copy()->subDays(3)->toDateString()],
             )
             ->groupBy('age_bucket')
             ->get();
@@ -83,6 +85,10 @@ class SellerInvoiceList
 
             if ($bucket !== 'undated') {
                 $buckets[$bucket] = ['count' => $count, 'total' => $total];
+            }
+
+            if ($bucket === 'paid') {
+                continue;
             }
 
             $buckets['unpaid']['count'] += $count;

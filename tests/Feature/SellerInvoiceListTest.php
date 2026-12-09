@@ -80,6 +80,7 @@ class SellerInvoiceListTest extends TestCase
             ['2026-12-05', '500.50', InvoiceStatus::TERBIT],
             [null, '600.60', InvoiceStatus::TERBIT],
             ['2026-12-05', '700.70', InvoiceStatus::DIBAYAR],
+            [null, '123.45', InvoiceStatus::DIBAYAR],
             ['2026-12-05', '800.80', InvoiceStatus::VOID],
         ] as [$due, $total, $status]) {
             Invoice::factory()->create([
@@ -92,6 +93,7 @@ class SellerInvoiceListTest extends TestCase
             ]);
         }
         Invoice::factory()->terbit()->create(['jatuh_tempo' => '2026-12-05']);
+        Invoice::factory()->dibayar()->create(['total' => '9999.99']);
 
         $this->travelTo(CarbonImmutable::parse('2026-12-08 17:05:00', 'UTC'), function () use ($seller): void {
             $this->actingAs($seller)->get(route('seller.invoices.manage', ['status' => 'TERBIT']))
@@ -101,9 +103,12 @@ class SellerInvoiceListTest extends TestCase
                     'upcoming' => ['count' => 2, 'total' => '300.75'],
                     'late_short' => ['count' => 2, 'total' => '700.70'],
                     'late_long' => ['count' => 1, 'total' => '500.50'],
+                    'paid' => ['count' => 2, 'total' => '824.15'],
                     'unpaid' => ['count' => 6, 'total' => '2102.55'],
                 ])
                 ->assertSee('Rekap Umur Tagihan')
+                ->assertSee('Lunas')
+                ->assertSee('Rp 824,15')
                 ->assertSee('Rp 2.102,55')
                 ->assertSee('Lewat jatuh tempo')
                 ->assertSee('Tanpa jatuh tempo');

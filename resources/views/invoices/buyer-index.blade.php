@@ -64,6 +64,7 @@
                             </div>
                             <div class="flex flex-wrap items-center gap-2 xl:justify-end">
                                 <x-ui.button :href="route('invoices.show', $invoice)" variant="text" :aria-label="'Lihat invoice '.$invoice->nomor">Lihat</x-ui.button>
+                                @include('invoices.download-link')
                                 @if ($canOpenPayments && $status === InvoiceStatus::TERBIT && ! $invoice->has_valid_payment)
                                     <x-ui.button :href="route('buyer.invoices.pay', $invoice)" variant="secondary">{{ $paymentAction }}</x-ui.button>
                                 @endif

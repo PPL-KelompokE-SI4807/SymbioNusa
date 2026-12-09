@@ -29,6 +29,7 @@
         <x-ui.page-header :title="$invoice->nomor" :subtitle="$po->formattedNumber()">
             <x-slot:actions>
                 <x-ui.badge :variant="$status->badge()">{{ $status->label() }}</x-ui.badge>
+                @include('invoices.download-link')
             </x-slot:actions>
         </x-ui.page-header>
 

@@ -23,8 +23,11 @@
         </x-ui.page-header>
 
         <h2 class="card-title mb-2">Rekap Umur Tagihan</h2>
+        <p class="mb-3 text-body-sm text-ink">
+            Total belum dibayar · Rp {{ Format::number($aging['unpaid']['total'], 2) }} · {{ Format::number($aging['unpaid']['count']) }} invoice
+        </p>
         <x-ui.summary-strip label="Rekap umur tagihan" class="mb-4">
-            @foreach (['upcoming' => 'Belum jatuh tempo', 'late_short' => 'Lewat 1–3 hari', 'late_long' => 'Lewat lebih dari 3 hari', 'unpaid' => 'Total belum dibayar'] as $bucket => $label)
+            @foreach (['upcoming' => 'Belum jatuh tempo', 'late_short' => 'Lewat 1–3 hari', 'late_long' => 'Lewat lebih dari 3 hari', 'paid' => 'Lunas'] as $bucket => $label)
                 @php
                     $amount = $aging[$bucket]['total'];
                     $exact = 'Rp '.Format::number($amount, 2);
@@ -38,7 +41,7 @@
             @endforeach
         </x-ui.summary-strip>
 
-        <x-ui.card title="Daftar Invoice">
+        <x-ui.card title="Daftar Invoice" x-data="{ voidAction: '', voidNumber: '' }">
             <form method="GET" action="{{ route('seller.invoices.manage') }}" role="search"
                   class="mb-5 grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 <x-ui.field for="invoice-search" label="Cari invoice atau PO" name="q">
@@ -112,7 +115,7 @@
                                 @endif
                             </td>
                             <td class="px-3">
-                                <x-ui.button :href="route('invoices.show', $invoice)" variant="text" :aria-label="'Lihat invoice '.$invoice->nomor">Lihat</x-ui.button>
+                                @include('invoices.seller-actions')
                             </td>
                         </tr>
                     @endforeach
@@ -150,13 +153,32 @@
                             </dl>
                             <div class="flex flex-wrap justify-between gap-2">
                                 <span class="font-semibold tabular-nums">Rp {{ Format::number($invoice->total, 2) }}</span>
-                                <x-ui.button :href="route('invoices.show', $invoice)" variant="text" :aria-label="'Lihat invoice '.$invoice->nomor">Lihat</x-ui.button>
+                                @include('invoices.seller-actions')
                             </div>
                         </li>
                     @endforeach
                 </ul>
 
                 <div class="mt-4">{{ $invoices->links() }}</div>
+            @endif
+            @if (config('invoices.void_enabled'))
+                <dialog x-ref="voidDialog" aria-labelledby="invoice-void-title" aria-describedby="invoice-void-warning"
+                        class="glass-strong fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-lg p-5 text-ink backdrop:bg-ink/60">
+                    <form method="POST" x-ref="voidForm" x-bind:action="voidAction" class="space-y-4">
+                        @csrf
+                        <h3 id="invoice-void-title" class="card-title">Void invoice <span x-text="voidNumber"></span>?</h3>
+                        <div id="invoice-void-warning">
+                            <x-ui.alert variant="warning">Invoice tetap tersimpan untuk audit. Aksi ini tidak dapat dibatalkan.</x-ui.alert>
+                        </div>
+                        <x-ui.field for="invoice-void-reason" label="Alasan void" name="alasan" required>
+                            <x-ui.textarea id="invoice-void-reason" name="alasan" maxlength="500" required />
+                        </x-ui.field>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <x-ui.button variant="secondary" size="lg" autofocus @click="$refs.voidDialog.close()">Batal</x-ui.button>
+                            <x-ui.button variant="danger" size="lg" type="submit">Void Invoice</x-ui.button>
+                        </div>
+                    </form>
+                </dialog>
             @endif
         </x-ui.card>
     </x-app.kaca>
