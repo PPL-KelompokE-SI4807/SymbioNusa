@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 namespace App\Services\SupplySchedule;
 
@@ -65,6 +65,59 @@ class SupplyScheduleService
         });
     }
 
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function getSellerDashboardData(int $companyId, array $filters = [], ?Carbon $referenceDate = null): array
+    {
+        $now = ($referenceDate ?? now())->copy()->startOfDay();
+        $monthParam = is_string($filters['bulan'] ?? null) ? $filters['bulan'] : null;
+
+        try {
+            $selectedMonth = $monthParam && preg_match('/^\d{4}-\d{2}$/', $monthParam)
+                ? Carbon::createFromFormat('Y-m', $monthParam)->startOfMonth()
+                : $now->copy()->startOfMonth();
+        } catch (\Throwable) {
+            $selectedMonth = $now->copy()->startOfMonth();
+        }
+
+        $schedules = $this->getSellerSchedules($companyId, $filters);
+        $activeSchedules = SupplySchedule::query()
+            ->forCompany($companyId)
+            ->active()
+            ->with(['listing.category'])
+            ->get();
+
+        $allStoppedCount = SupplySchedule::query()
+            ->forCompany($companyId)
+            ->where('status', SupplyScheduleStatus::DIHENTIKAN->value)
+            ->count();
+
+        $nextSupplyDate = $this->findNextSupplyDate($activeSchedules, $now);
+        $projection = $this->buildThreeMonthProjection($activeSchedules, $now);
+        $totalThreeMonthKg = array_sum(array_column($projection, 'total_kg'));
+
+        $sellerListings = Listing::query()
+            ->forCompany($companyId)
+            ->where('status', '!=', 'DIARSIPKAN')
+            ->with('category')
+            ->orderBy('judul')
+            ->get();
+
+        return [
+            'schedules' => $schedules,
+            'sellerListings' => $sellerListings,
+            'summary' => [
+                'aktif_count' => $activeSchedules->count(),
+                'dihentikan_count' => $allStoppedCount,
+                'next_date' => $nextSupplyDate,
+                'total_three_month_kg' => $totalThreeMonthKg,
+            ],
+            'calendar' => $this->buildMonthCalendar($activeSchedules, $selectedMonth, $now),
+            'projection' => $projection,
+        ];
+    }
 
     /**
      * @param  array<string, mixed>  $filters
@@ -188,6 +241,29 @@ class SupplyScheduleService
         return array_map(fn (Carbon $date): string => Format::date($date), $dates);
     }
 
+    /**
+     * Mengambil jadwal pasokan aktif beserta periode berikutnya untuk tampilan Buyer di katalog.
+     *
+     * @return list<array{schedule: SupplySchedule, next_dates: list<string>}>
+     */
+    public function getCatalogSchedules(Listing $listing, ?Carbon $referenceDate = null): array
+    {
+        $now = ($referenceDate ?? now())->copy()->startOfDay();
+        $horizon = $now->copy()->addMonths(6);
+
+        $schedules = $listing->activeSupplySchedules()
+            ->orderBy('mulai')
+            ->get();
+
+        return $schedules->map(function (SupplySchedule $schedule) use ($now, $horizon): array {
+            $dates = $this->occurrencesBetween($schedule, $now, $horizon, 3);
+
+            return [
+                'schedule' => $schedule,
+                'next_dates' => array_map(fn (Carbon $d): string => Format::date($d), $dates),
+            ];
+        })->all();
+    }
 
     /**
      * @param  Collection<int, SupplySchedule>  $activeSchedules
@@ -205,6 +281,52 @@ class SupplyScheduleService
         }
 
         return $earliest;
+    }
+
+    /**
+     * Proyeksi volume pasokan aktif untuk 3 bulan ke depan.
+     *
+     * @param  Collection<int, SupplySchedule>  $activeSchedules
+     * @return list<array{label: string, total_kg: float, occurrences: int, pct: int}>
+     */
+    private function buildThreeMonthProjection(Collection $activeSchedules, Carbon $now): array
+    {
+        $months = [];
+        $maxKg = 0.0;
+
+        for ($i = 0; $i < 3; $i++) {
+            $monthStart = $now->copy()->startOfMonth()->addMonths($i);
+            $monthEnd = $monthStart->copy()->endOfMonth();
+            $from = $i === 0 ? $now->copy() : $monthStart->copy();
+
+            $totalKg = 0.0;
+            $occurrences = 0;
+
+            foreach ($activeSchedules as $schedule) {
+                $dates = $this->occurrencesBetween($schedule, $from, $monthEnd);
+                $count = count($dates);
+                $occurrences += $count;
+                $totalKg += $count * (float) $schedule->volume_per_periode_kg;
+            }
+
+            if ($totalKg > $maxKg) {
+                $maxKg = $totalKg;
+            }
+
+            $months[] = [
+                'label' => $monthStart->locale('id')->translatedFormat('M Y'),
+                'total_kg' => $totalKg,
+                'occurrences' => $occurrences,
+                'pct' => 0,
+            ];
+        }
+
+        foreach ($months as &$m) {
+            $m['pct'] = $maxKg > 0 ? (int) round(($m['total_kg'] / $maxKg) * 100) : 0;
+        }
+        unset($m);
+
+        return $months;
     }
 
     /**
