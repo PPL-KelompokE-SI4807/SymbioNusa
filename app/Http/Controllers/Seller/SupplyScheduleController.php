@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 namespace App\Http\Controllers\Seller;
 
@@ -59,5 +59,40 @@ class SupplyScheduleController extends Controller
         return redirect()
             ->route('seller.schedules.index')
             ->with('status', 'Jadwal pasokan berkala berhasil dibuat.');
+    }
+
+    public function edit(SupplySchedule $schedule): View
+    {
+        $this->authorize('update', $schedule);
+
+        $schedule->load(['listing.category']);
+        $previewDates = $this->scheduleService->previewNextOccurrences(
+            $schedule->frekuensi ?? SupplyFrequency::MINGGUAN,
+            $schedule->mulai?->toDateString() ?? now()->toDateString(),
+            $schedule->selesai?->toDateString(),
+            4
+        );
+
+        return view('seller.schedules.edit', compact('schedule', 'previewDates'));
+    }
+
+    public function update(UpdateSupplyScheduleRequest $request, SupplySchedule $schedule): RedirectResponse
+    {
+        $this->scheduleService->updateSchedule($schedule, $request->validated());
+
+        return redirect()
+            ->route('seller.schedules.index')
+            ->with('status', 'Jadwal pasokan berhasil diperbarui. Perubahan tidak memengaruhi periode yang sudah dipesan.');
+    }
+
+    public function stop(SupplySchedule $schedule): RedirectResponse
+    {
+        $this->authorize('stop', $schedule);
+
+        $this->scheduleService->stopSchedule($schedule);
+
+        return redirect()
+            ->route('seller.schedules.index')
+            ->with('status', 'Jadwal pasokan berhasil dihentikan.');
     }
 }
