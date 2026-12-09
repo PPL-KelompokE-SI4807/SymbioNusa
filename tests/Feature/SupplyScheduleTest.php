@@ -77,4 +77,73 @@ class SupplyScheduleTest extends TestCase
             'status' => 'AKTIF',
         ]);
     }
+
+    public function test_jadwal_ditolak_bila_volume_melebihi_kapasitas_listing_atau_total_jadwal_aktif_tumpang_tindih(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 1000.00,
+        ]);
+
+        // Kasus 1: tunggal melebihi kapasitas
+        $response = $this->actingAs($seller)->post(route('seller.schedules.store'), [
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::BULANAN->value,
+            'volume_per_periode_kg' => 1200.00,
+            'mulai' => now()->addDays(2)->toDateString(),
+        ]);
+
+        $response->assertSessionHasErrors('volume_per_periode_kg');
+
+        // Buat jadwal aktif pertama 700 kg
+        SupplySchedule::factory()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => 700.00,
+            'mulai' => now()->addDays(1)->toDateString(),
+            'selesai' => now()->addMonths(2)->toDateString(),
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        // Kasus 2: jadwal kedua pada periode tumpang tindih 400 kg (700 + 400 > 1000)
+        $overlapResponse = $this->actingAs($seller)->post(route('seller.schedules.store'), [
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN->value,
+            'volume_per_periode_kg' => 400.00,
+            'mulai' => now()->addDays(5)->toDateString(),
+            'selesai' => now()->addMonth()->toDateString(),
+        ]);
+
+        $overlapResponse->assertSessionHasErrors('volume_per_periode_kg');
+    }
+
+    public function test_jadwal_ditolak_bila_listing_diarsipkan_atau_tanggal_selesai_sebelum_mulai(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $archived = Listing::factory()->archived()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 1000.00,
+        ]);
+
+        $archivedResp = $this->actingAs($seller)->post(route('seller.schedules.store'), [
+            'listings_id_listings' => $archived->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN->value,
+            'volume_per_periode_kg' => 200.00,
+            'mulai' => now()->addDays(2)->toDateString(),
+        ]);
+        $archivedResp->assertSessionHasErrors('listings_id_listings');
+
+        $activeListing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 1000.00,
+        ]);
+        $badDateResp = $this->actingAs($seller)->post(route('seller.schedules.store'), [
+            'listings_id_listings' => $activeListing->id_listings,
+            'frekuensi' => SupplyFrequency::BULANAN->value,
+            'volume_per_periode_kg' => 200.00,
+            'mulai' => now()->addDays(10)->toDateString(),
+            'selesai' => now()->addDays(5)->toDateString(),
+        ]);
+        $badDateResp->assertSessionHasErrors('selesai');
+    }
 }
