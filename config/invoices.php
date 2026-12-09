@@ -1,6 +1,6 @@
 <?php
 
 return [
-    // Aktifkan setelah unggah dan verifikasi bukti bayar mengunci invoice terlebih dahulu.
-    'void_enabled' => false,
+    // Unggah dan verifikasi pembayaran sudah memakai urutan lock invoice, lalu bukti bayar.
+    'void_enabled' => true,
 ];

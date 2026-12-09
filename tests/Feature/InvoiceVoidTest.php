@@ -71,7 +71,6 @@ class InvoiceVoidTest extends TestCase
 
     public function test_seller_melakukan_void_melalui_form_dan_meninggalkan_audit(): void
     {
-        config(['invoices.void_enabled' => true]);
         $invoice = Invoice::factory()->terbit()->create();
         $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
         $list = route('seller.invoices.manage');
@@ -105,7 +104,6 @@ class InvoiceVoidTest extends TestCase
 
     public function test_route_void_menolak_seller_lintas_perusahaan(): void
     {
-        config(['invoices.void_enabled' => true]);
         $invoice = Invoice::factory()->terbit()->create();
 
         $this->actingAs(User::factory()->seller()->create())
@@ -117,7 +115,6 @@ class InvoiceVoidTest extends TestCase
     #[DataProvider('blockingPaymentStatuses')]
     public function test_route_void_menolak_invoice_dengan_bukti_yang_memblokir(PaymentVerificationStatus $status): void
     {
-        config(['invoices.void_enabled' => true]);
         $invoice = Invoice::factory()->terbit()->create();
         $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
         $payment = Payment::factory()->for($invoice)->create(['status_verifikasi' => $status]);
@@ -136,7 +133,6 @@ class InvoiceVoidTest extends TestCase
 
     public function test_aksi_void_seller_menutup_akses_dan_unggah_pembayaran_buyer(): void
     {
-        config(['invoices.void_enabled' => true]);
         Storage::fake('local');
         $invoice = Invoice::factory()->terbit()->create();
         $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
@@ -164,8 +160,9 @@ class InvoiceVoidTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles('payments'));
     }
 
-    public function test_void_tertutup_sampai_modul_pembayaran_siap(): void
+    public function test_void_dapat_dinonaktifkan_melalui_konfigurasi(): void
     {
+        config(['invoices.void_enabled' => false]);
         $invoice = Invoice::factory()->terbit()->create();
         $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
         $action = route('seller.invoices.void', $invoice);
