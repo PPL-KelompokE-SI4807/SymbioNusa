@@ -77,6 +77,10 @@ class InvoiceVoidTest extends TestCase
 
         $this->actingAs($seller)->get($list)->assertOk()->assertSee($action)->assertSee('Alasan void');
         $this->from($list)->post($action)->assertRedirect($list)->assertSessionHasErrors('alasan');
+        $this->from($list)->post($action, ['alasan' => str_repeat('a', 501)])
+            ->assertRedirect($list)->assertSessionHasErrors('alasan');
+        $this->assertSame(InvoiceStatus::TERBIT, $invoice->refresh()->invoiceStatus());
+
         $this->from($list)->post($action, ['alasan' => 'Salah tagih.'])
             ->assertRedirect($list)->assertSessionHas('success');
 
