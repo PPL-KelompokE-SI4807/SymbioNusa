@@ -20,4 +20,9 @@ class ReviewPolicy
             default => false,
         };
     }
+
+    public function delete(User $user): bool
+    {
+        return $user->activeRole() === 'ADMIN';
+    }
 }
