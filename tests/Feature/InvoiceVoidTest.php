@@ -95,6 +95,10 @@ class InvoiceVoidTest extends TestCase
             'nilai_baru->status' => 'VOID',
             'nilai_baru->alasan' => 'Salah tagih.',
         ]);
+        $this->from($list)->post($action, ['alasan' => 'Coba ulang.'])
+            ->assertRedirect($list)->assertSessionHasErrors('invoice');
+        $this->assertSame(1, DB::table('audit_logs')->where('aksi', 'invoice.void')
+            ->where('auditable_id', $invoice->id_invoice)->count());
     }
 
     public function test_route_void_menolak_seller_lintas_perusahaan(): void
