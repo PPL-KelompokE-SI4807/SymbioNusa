@@ -46,6 +46,14 @@ final class StatusMap
             'PUBLISHED' => ['Dipublikasikan', 'success'],
             'DIARSIPKAN' => ['Diarsipkan', 'neutral'],
         ],
+        'supply_schedules.status' => [
+            'AKTIF' => ['Aktif', 'success'],
+            'DIHENTIKAN' => ['Dihentikan', 'neutral'],
+        ],
+        'supply_schedules.frekuensi' => [
+            'MINGGUAN' => ['Mingguan', 'info'],
+            'BULANAN' => ['Bulanan', 'info'],
+        ],
         'demand_requests.status' => [
             'DRAF' => ['Draf', 'warning'],
             'TERBUKA' => ['Terbuka', 'warning'],
