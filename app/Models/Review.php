@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\ReviewFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Review extends Model
+{
+    /** @use HasFactory<ReviewFactory> */
+    use HasFactory;
+
+    protected $table = 'reviews';
+
+    protected $primaryKey = 'id_review';
+
+    public $timestamps = false;
+
+    protected $fillable = [
+        'rating',
+        'komentar',
+        'purchase_orders_id_purchase_order',
+        'companies_id_company',
+        'companies_id_target_company',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'rating' => 'integer',
+        ];
+    }
+
+    /** @return BelongsTo<PurchaseOrder, $this> */
+    public function purchaseOrder(): BelongsTo
+    {
+        return $this->belongsTo(PurchaseOrder::class, 'purchase_orders_id_purchase_order', 'id_purchase_order');
+    }
+
+    /** @return BelongsTo<Company, $this> */
+    public function authorCompany(): BelongsTo
+    {
+        return $this->belongsTo(Company::class, 'companies_id_company', 'id_company');
+    }
+
+    /** @return BelongsTo<Company, $this> */
+    public function targetCompany(): BelongsTo
+    {
+        return $this->belongsTo(Company::class, 'companies_id_target_company', 'id_company');
+    }
+}
