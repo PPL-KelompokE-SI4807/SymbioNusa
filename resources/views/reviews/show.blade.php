@@ -103,7 +103,12 @@
                 @endif
             </x-ui.card>
 
-            @include('reviews._history')
+            <div class="min-w-0 space-y-4">
+                <x-ui.card title="Skor Mitra">
+                    <x-review.score :score="$partnerScore" :detailed="true" />
+                </x-ui.card>
+                @include('reviews._history')
+            </div>
         </div>
     </x-app.kaca>
 @endsection

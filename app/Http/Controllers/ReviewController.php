@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateReviewRequest;
 use App\Models\PurchaseOrder;
 use App\Models\Review;
 use App\Models\User;
+use App\Services\Review\PartnerScoreService;
 use App\Services\Review\ReviewService;
 use App\Services\Review\ReviewSubmissionGuard;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,7 +33,7 @@ class ReviewController extends Controller
         ]);
     }
 
-    public function create(Request $request, PurchaseOrder $purchaseOrder, ReviewSubmissionGuard $submissions): View|RedirectResponse
+    public function create(Request $request, PurchaseOrder $purchaseOrder, ReviewSubmissionGuard $submissions, PartnerScoreService $scores): View|RedirectResponse
     {
         Gate::authorize('create', [Review::class, $purchaseOrder]);
         $user = $request->user();
@@ -50,9 +51,12 @@ class ReviewController extends Controller
             return to_route('reviews.index')->with('review_notice', ReviewSubmissionGuard::DUPLICATE_MESSAGE);
         }
 
+        $partner = $user->activeRole() === 'BUYER' ? $purchaseOrder->seller : $purchaseOrder->buyer;
+
         return view('reviews.show', [
             'order' => $purchaseOrder,
-            'partner' => $user->activeRole() === 'BUYER' ? $purchaseOrder->seller : $purchaseOrder->buyer,
+            'partner' => $partner,
+            'partnerScore' => $partner ? $scores->forCompany($partner->id_company) : null,
             'review' => null,
             'editable' => true,
             'reviews' => $this->history($user),
@@ -66,14 +70,16 @@ class ReviewController extends Controller
         return to_route('reviews.show', $review)->with('status', 'Ulasan berhasil dikirim.');
     }
 
-    public function show(Request $request, Review $review): View
+    public function show(Request $request, Review $review, PartnerScoreService $scores): View
     {
         $review->load(['purchaseOrder', 'targetCompany']);
         Gate::authorize('view', $review);
+        $partner = $review->targetCompany;
 
         return view('reviews.show', [
             'order' => $review->purchaseOrder,
-            'partner' => $review->targetCompany,
+            'partner' => $partner,
+            'partnerScore' => $partner ? $scores->forCompany($partner->id_company) : null,
             'review' => $review,
             'editable' => Gate::allows('update', $review),
             'reviews' => $this->history($request->user()),
