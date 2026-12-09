@@ -12,8 +12,11 @@ use App\Services\OrderStateMachine;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use RuntimeException;
+use Throwable;
 
 class PaymentService
 {
@@ -28,7 +31,17 @@ class PaymentService
      */
     public function createPayment(Invoice $invoice, array $data, UploadedFile $file, ?User $actor = null): Payment
     {
-        return DB::transaction(function () use ($invoice, $data, $file): Payment {
+        $disk = Storage::disk('local');
+        $path = null;
+
+        $create = function () use ($invoice, $data, $file, $disk, &$path): Payment {
+            // Laravel sudah me-rollback percobaan sebelumnya sebelum menjalankan retry.
+            if ($path !== null && ! $disk->delete($path)) {
+                throw new RuntimeException('Gagal membersihkan bukti transfer dari percobaan sebelumnya.');
+            }
+
+            $path = null;
+
             // Kunci dan baca ulang invoice di awal transaksi (urutan invoice -> payment) agar sinkron dengan alur void
             $lockedInvoice = Invoice::query()
                 ->lockForUpdate()
@@ -60,8 +73,9 @@ class PaymentService
             }
 
             // Simpan berkas bukti transfer ke disk privat 'local' hanya setelah seluruh pemeriksaan status lolos
-            $path = Storage::disk('local')->putFile('payments', $file);
-            if (! $path) {
+            $filename = Str::uuid().'-'.$file->hashName();
+            $path = 'payments/'.$filename;
+            if (! $disk->putFileAs('payments', $file, $filename)) {
                 throw new InvalidArgumentException('Gagal menyimpan berkas bukti transfer.');
             }
 
@@ -104,7 +118,17 @@ class PaymentService
             }
 
             return $payment;
-        }, attempts: 3);
+        };
+
+        try {
+            return DB::transaction($create, attempts: 3);
+        } catch (Throwable $exception) {
+            if ($path !== null && ! $disk->delete($path)) {
+                throw new RuntimeException('Gagal membersihkan bukti transfer setelah transaksi gagal.', previous: $exception);
+            }
+
+            throw $exception;
+        }
     }
 
     /**
