@@ -4,7 +4,9 @@ namespace App\Http\Requests;
 
 use App\Models\PurchaseOrder;
 use App\Models\Review;
+use App\Services\Review\ReviewSubmissionGuard;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreReviewRequest extends FormRequest
 {
@@ -25,6 +27,20 @@ class StoreReviewRequest extends FormRequest
             'rating_komunikasi' => ['required', 'integer', 'between:1,5'],
             'komentar' => ['nullable', 'string', 'max:512'],
         ];
+    }
+
+    /** @return list<callable(Validator): void> */
+    public function after(ReviewSubmissionGuard $guard): array
+    {
+        return [function (Validator $validator) use ($guard): void {
+            $order = $this->route('purchaseOrder');
+            $companyId = $this->user()?->id_company;
+
+            if ($validator->errors()->isEmpty() && $order instanceof PurchaseOrder && $companyId !== null
+                && $guard->hasSubmitted($order->getKey(), $companyId)) {
+                $validator->errors()->add('ulasan', 'Perusahaan Anda sudah mengirim ulasan untuk pesanan ini.');
+            }
+        }];
     }
 
     /** @return array<string, string> */
