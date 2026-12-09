@@ -118,13 +118,14 @@ class InvoiceVoidTest extends TestCase
         config(['invoices.void_enabled' => true]);
         $invoice = Invoice::factory()->terbit()->create();
         $seller = User::factory()->seller($invoice->purchaseOrder?->seller)->create();
-        Payment::factory()->for($invoice)->create(['status_verifikasi' => $status]);
+        $payment = Payment::factory()->for($invoice)->create(['status_verifikasi' => $status]);
 
         $this->actingAs($seller)->from(route('seller.invoices.manage'))
             ->post(route('seller.invoices.void', $invoice), ['alasan' => 'Salah tagih.'])
             ->assertRedirect(route('seller.invoices.manage'))
             ->assertSessionHasErrors('invoice');
         $this->assertSame(InvoiceStatus::TERBIT, $invoice->refresh()->invoiceStatus());
+        $this->assertSame($status, $payment->refresh()->status_verifikasi);
         $this->assertDatabaseMissing('audit_logs', [
             'aksi' => 'invoice.void',
             'auditable_id' => $invoice->id_invoice,
