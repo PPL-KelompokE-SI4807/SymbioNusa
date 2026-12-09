@@ -1,4 +1,4 @@
-﻿@use('App\Enums\SupplyFrequency')
+@use('App\Enums\SupplyFrequency')
 @use('App\Enums\SupplyScheduleStatus')
 @use('App\Support\Format')
 
@@ -42,7 +42,7 @@
                 />
                 <x-ui.kpi
                     label="Pasokan berikutnya"
-                    :value="$summary['next_date'] ? Format::date($summary['next_date']) : 'â€“'"
+                    :value="$summary['next_date'] ? Format::date($summary['next_date']) : '–'"
                     helper="Tanggal terdekat"
                 />
                 <x-ui.kpi
@@ -102,6 +102,139 @@
                 </form>
             </x-ui.card>
 
+            {{-- Kalender Bulanan & Proyeksi Volume 3 Bulan --}}
+            <div class="dash-grid grid gap-6 lg:grid-cols-12">
+                <x-ui.card :title="'Kalender Pasokan · ' . $calendar['month_label']" class="lg:col-span-7" data-rise style="--i: 3">
+                    <x-slot:actions>
+                        <div class="flex items-center gap-2">
+                            <x-ui.button
+                                href="{{ route('seller.schedules.index', array_merge(request()->query(), ['bulan' => $calendar['prev_param']])) }}"
+                                variant="secondary"
+                                size="sm"
+                                aria-label="Bulan sebelumnya"
+                            >
+                                ← Sebelumnya
+                            </x-ui.button>
+                            <x-ui.button
+                                href="{{ route('seller.schedules.index', array_merge(request()->query(), ['bulan' => $calendar['next_param']])) }}"
+                                variant="secondary"
+                                size="sm"
+                                aria-label="Bulan berikutnya"
+                            >
+                                Berikutnya →
+                            </x-ui.button>
+                        </div>
+                    </x-slot:actions>
+
+                    {{-- Tampilan Agenda Ringkas untuk Layar Sempit (< 640 px) --}}
+                    @php
+                        $agendaDays = collect($calendar['weeks'])
+                            ->flatten(1)
+                            ->filter(fn ($d) => $d['in_month'] && $d['events'] !== []);
+                    @endphp
+                    <div class="space-y-2 sm:hidden">
+                        @forelse ($agendaDays as $day)
+                            <div class="rounded-[14px] border border-line bg-field p-3">
+                                <p class="text-label-sm font-bold text-ink">
+                                    Tanggal {{ $day['day'] }} {{ $calendar['month_label'] }}
+                                    @if ($day['is_today'])
+                                        <span class="ml-1 text-primary">(Hari ini)</span>
+                                    @endif
+                                </p>
+                                <ul class="mt-2 space-y-1.5">
+                                    @foreach ($day['events'] as $ev)
+                                        <li class="flex items-center justify-between gap-2 text-body-sm">
+                                            <span class="truncate font-medium text-ink">{{ $ev['judul'] }}</span>
+                                            <span class="shrink-0 tabular-nums text-meta">{{ Format::kg($ev['volume_kg']) }}</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @empty
+                            <p class="py-6 text-center text-body-sm text-meta">
+                                Belum ada jadwal pasokan aktif pada bulan {{ $calendar['month_label'] }}.
+                            </p>
+                        @endforelse
+                    </div>
+
+                    {{-- Tampilan Kisi Kalender Desktop / Tablet (>= 640 px) --}}
+                    <div class="hidden sm:block">
+                        <div class="grid grid-cols-7 gap-px overflow-hidden rounded-[14px] border border-line bg-line">
+                            @foreach (['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as $dayName)
+                                <div class="bg-field px-2 py-2 text-center text-label-sm font-semibold text-meta">
+                                    {{ $dayName }}
+                                </div>
+                            @endforeach
+                            @foreach ($calendar['weeks'] as $week)
+                                @foreach ($week as $day)
+                                    <div @class([
+                                        'min-h-[84px] p-2 transition-colors',
+                                        'bg-surface' => $day['in_month'] && ! $day['is_today'],
+                                        'bg-primary-soft' => $day['is_today'],
+                                        'bg-field opacity-60' => ! $day['in_month'],
+                                    ])>
+                                        <div class="flex items-center justify-between">
+                                            <span @class([
+                                                'text-label-sm tabular-nums',
+                                                'font-bold text-primary' => $day['is_today'],
+                                                'font-semibold text-ink' => $day['in_month'] && ! $day['is_today'],
+                                                'text-meta' => ! $day['in_month'],
+                                            ])>
+                                                {{ $day['day'] }}
+                                            </span>
+                                        </div>
+                                        @if ($day['events'] !== [])
+                                            <div class="mt-1.5 space-y-1">
+                                                @foreach (array_slice($day['events'], 0, 2) as $ev)
+                                                    <div
+                                                        class="truncate rounded-[6px] border border-line-strong bg-primary-soft px-1.5 py-0.5 text-[12px] font-medium text-primary"
+                                                        title="{{ $ev['judul'] }} · {{ Format::kg($ev['volume_kg']) }} ({{ $ev['frekuensi'] }})"
+                                                    >
+                                                        {{ Format::number($ev['volume_kg']) }} kg · {{ $ev['judul'] }}
+                                                    </div>
+                                                @endforeach
+                                                @if (count($day['events']) > 2)
+                                                    <div class="text-[12px] font-medium text-meta">
+                                                        +{{ count($day['events']) - 2 }} lainnya
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            @endforeach
+                        </div>
+                    </div>
+                </x-ui.card>
+
+                <x-ui.card title="Proyeksi volume 3 bulan" class="lg:col-span-5" data-rise style="--i: 4">
+                    <p class="mb-4 text-body-sm text-meta">
+                        Estimasi total volume dari seluruh jadwal berstatus Aktif pada periode mendatang.
+                    </p>
+                    <div class="space-y-4">
+                        @foreach ($projection as $row)
+                            <div class="rounded-[14px] border border-line bg-field p-3.5">
+                                <div class="flex items-baseline justify-between gap-2">
+                                    <div>
+                                        <p class="text-label-md font-bold text-ink">{{ $row['label'] }}</p>
+                                        <p class="text-body-sm text-meta">{{ Format::number($row['occurrences']) }} kali pasokan</p>
+                                    </div>
+                                    <p class="text-label-md font-bold tabular-nums text-primary">
+                                        {{ Format::kg($row['total_kg']) }}
+                                    </p>
+                                </div>
+                                <div class="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-track" role="progressbar" aria-valuenow="{{ $row['pct'] }}" aria-valuemin="0" aria-valuemax="100" aria-label="Proyeksi {{ $row['label'] }}">
+                                    <div class="h-full rounded-full bg-primary transition-[width] duration-700" style="width: {{ $row['pct'] }}%"></div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <div class="mt-5 rounded-[14px] border border-line bg-field p-3.5 text-body-sm text-meta">
+                        <strong class="text-ink">Catatan:</strong> Jadwal pasokan membantu pembeli melihat perkiraan kontinuitas material. Perubahan jadwal tidak memengaruhi kontrak RFQ atau Purchase Order yang sudah dipesan sebelumnya.
+                    </div>
+                </x-ui.card>
+            </div>
 
             {{-- Tabel Daftar Jadwal --}}
             <x-ui.card title="Daftar jadwal pasokan" :padding="false" data-rise style="--i: 5">
@@ -129,24 +262,24 @@
                                             {{ $schedule->listing->judul }}
                                         </a>
                                         <div class="text-body-sm text-meta">
-                                            {{ $schedule->listing->category?->nama ?? 'â€“' }}
+                                            {{ $schedule->listing->category?->nama ?? '–' }}
                                         </div>
                                     @else
-                                        <span class="text-meta">â€“</span>
+                                        <span class="text-meta">–</span>
                                     @endif
                                 </td>
                                 <td class="px-4 py-3.5 text-body-md text-ink">
-                                    {{ $schedule->frekuensi?->label() ?? 'â€“' }}
+                                    {{ $schedule->frekuensi?->label() ?? '–' }}
                                 </td>
                                 <td class="px-4 py-3.5 text-right font-semibold tabular-nums text-ink">
                                     {{ Format::kg($schedule->volume_per_periode_kg) }}
                                 </td>
                                 <td class="px-4 py-3.5 text-right tabular-nums text-meta">
-                                    {{ $schedule->listing ? Format::kg($schedule->listing->volume_kg) : 'â€“' }}
+                                    {{ $schedule->listing ? Format::kg($schedule->listing->volume_kg) : '–' }}
                                 </td>
                                 <td class="px-4 py-3.5 text-body-sm text-ink">
                                     <span>{{ Format::date($schedule->mulai) }}</span>
-                                    <span class="text-meta">â€“</span>
+                                    <span class="text-meta">–</span>
                                     <span>{{ $schedule->selesai ? Format::date($schedule->selesai) : 'Berkelanjutan' }}</span>
                                 </td>
                                 <td class="px-4 py-3.5">
