@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SupplyScheduleStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -94,6 +95,22 @@ class Listing extends Model
     public function rfqContracts(): HasMany
     {
         return $this->hasMany(RfqContract::class, 'listings_id_listings', 'id_listings');
+    }
+
+    /**
+     * @return HasMany<SupplySchedule, $this>
+     */
+    public function supplySchedules(): HasMany
+    {
+        return $this->hasMany(SupplySchedule::class, 'listings_id_listings', 'id_listings');
+    }
+
+    /**
+     * @return HasMany<SupplySchedule, $this>
+     */
+    public function activeSupplySchedules(): HasMany
+    {
+        return $this->supplySchedules()->where('status', SupplyScheduleStatus::AKTIF->value);
     }
 
     /**
