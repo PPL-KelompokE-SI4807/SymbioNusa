@@ -8,6 +8,11 @@ use App\Models\User;
 
 class ReviewPolicy
 {
+    public function viewAny(User $user): bool
+    {
+        return $user->activeRole() === 'ADMIN';
+    }
+
     public function create(User $user, PurchaseOrder $order): bool
     {
         if ($order->status !== OrderStatus::SELESAI || $user->id_company === null) {

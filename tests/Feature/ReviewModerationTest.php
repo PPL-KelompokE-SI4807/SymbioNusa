@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\OrderStatus;
+use App\Models\OrderStatusHistory;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\Review\ReviewModerationService;
@@ -66,5 +68,52 @@ class ReviewModerationTest extends TestCase
                 'auditable_id' => $review->getKey(),
             ]);
         }
+    }
+
+    public function test_admin_filters_reviews_by_rating_and_order_completion_period(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $matches = Review::factory()->create(['rating' => 5, 'komentar' => 'Ulasan yang cocok']);
+        $outside = Review::factory()->create(['rating' => 5, 'komentar' => 'Ulasan di luar periode']);
+        $wrongRating = Review::factory()->create(['rating' => 4, 'komentar' => 'Ulasan dengan rating berbeda']);
+
+        foreach ([[$matches, '2026-12-09 23:59:59'], [$outside, '2026-12-10 00:00:00'], [$wrongRating, '2026-12-09 13:00:00']] as [$review, $time]) {
+            OrderStatusHistory::factory()->create([
+                'purchase_orders_id_purchase_order' => $review->purchase_orders_id_purchase_order,
+                'ke' => OrderStatus::SELESAI->value,
+                'waktu' => $time,
+            ]);
+        }
+
+        $this->withoutVite();
+
+        $this->actingAs($admin)->get(route('admin.reviews.index', [
+            'rating' => 5,
+            'mulai' => '2026-12-09',
+            'akhir' => '2026-12-09',
+        ]))->assertOk()
+            ->assertSee('Ulasan yang cocok')
+            ->assertDontSee('Ulasan di luar periode')
+            ->assertDontSee('Ulasan dengan rating berbeda');
+    }
+
+    public function test_admin_delete_route_requires_a_reason_and_rejects_other_roles(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $buyer = User::factory()->buyer()->create();
+        $review = Review::factory()->create();
+        $index = route('admin.reviews.index');
+        $delete = route('admin.reviews.destroy', $review);
+
+        $this->actingAs($buyer)->get($index)->assertForbidden();
+        $this->delete($delete, ['alasan' => 'Spam.'])->assertForbidden();
+
+        $this->actingAs($admin)->from($index)->delete($delete)
+            ->assertRedirect($index)->assertSessionHasErrors('alasan');
+        $this->assertDatabaseHas('reviews', ['id_review' => $review->getKey()]);
+
+        $this->delete($delete, ['alasan' => 'Spam.'])
+            ->assertRedirect($index)->assertSessionHas('status');
+        $this->assertDatabaseMissing('reviews', ['id_review' => $review->getKey()]);
     }
 }

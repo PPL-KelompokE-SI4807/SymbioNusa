@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CompanyVerificationController;
 use App\Http\Controllers\Admin\InspectionAssignmentController;
 use App\Http\Controllers\Admin\ListingModerationController;
+use App\Http\Controllers\Admin\ReviewModerationController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CompanyController;
@@ -163,6 +164,11 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('admin/moderasi-listing')->name('admin.listings.')->group(function () {
         Route::get('/', [ListingModerationController::class, 'index'])->name('index');
         Route::post('/{listing}/turunkan', [ListingModerationController::class, 'archive'])->name('archive');
+    });
+
+    Route::prefix('admin/moderasi-ulasan')->name('admin.reviews.')->group(function () {
+        Route::get('/', [ReviewModerationController::class, 'index'])->name('index');
+        Route::delete('/{review}', [ReviewModerationController::class, 'destroy'])->name('destroy');
     });
 
     // PBI-11 (SYM-15): Pengiriman & Manifes Angkut (Seller mengelola; Buyer, Admin, Inspector melihat)

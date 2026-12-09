@@ -32,7 +32,7 @@
             ],
             'PENGAWASAN' => [
                 ['label' => 'Pengawasan DLH', 'icon' => 'eye', 'route' => null],
-                ['label' => 'Moderasi Ulasan', 'icon' => 'star', 'route' => null],
+                ['label' => 'Moderasi Ulasan', 'icon' => 'star', 'route' => 'admin.reviews.index', 'active' => 'admin.reviews.*'],
             ],
         ],
         'SELLER' => [
