@@ -1,0 +1,80 @@
+﻿<?php
+
+namespace Tests\Feature;
+
+use App\Enums\SupplyFrequency;
+use App\Enums\SupplyScheduleStatus;
+use App\Models\Company;
+use App\Models\Listing;
+use App\Models\PurchaseOrder;
+use App\Models\RfqContract;
+use App\Models\SupplySchedule;
+use App\Models\User;
+use App\Services\SupplySchedule\SupplyScheduleService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\TestCase;
+
+#[Group('SYM-14')]
+class SupplyScheduleTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_seller_terverifikasi_dapat_melihat_halaman_jadwal_kalender_dan_proyeksi_kaca(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'judul' => 'Cacahan Plastik PP Bersih',
+            'volume_kg' => 3000.00,
+        ]);
+
+        SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => 500.00,
+            'mulai' => now()->addDays(2)->toDateString(),
+            'selesai' => now()->addMonths(3)->toDateString(),
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        $response = $this->actingAs($seller)->get(route('seller.schedules.index'));
+
+        $response->assertOk();
+        $response->assertSee('dash-kaca');
+        $response->assertSee('kaca-backdrop', false);
+        $response->assertSee('Jadwal Pasokan Berkala');
+        $response->assertSee('Kalender Pasokan');
+        $response->assertSee('Proyeksi volume 3 bulan');
+        $response->assertSee('Cacahan Plastik PP Bersih');
+        $response->assertSee('Mingguan');
+    }
+
+    public function test_seller_dapat_membuat_jadwal_pasokan_mingguan_dan_bulanan(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => 2000.00,
+        ]);
+
+        $mulai = now()->addDays(3)->toDateString();
+        $selesai = now()->addMonths(2)->toDateString();
+
+        $response = $this->actingAs($seller)->post(route('seller.schedules.store'), [
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN->value,
+            'volume_per_periode_kg' => 400.00,
+            'mulai' => $mulai,
+            'selesai' => $selesai,
+        ]);
+
+        $response->assertRedirect(route('seller.schedules.index'));
+        $this->assertDatabaseHas('supply_schedules', [
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => 'MINGGUAN',
+            'volume_per_periode_kg' => '400.00',
+            'status' => 'AKTIF',
+        ]);
+    }
+}
