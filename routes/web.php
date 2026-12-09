@@ -16,6 +16,7 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RfqController;
 use App\Http\Controllers\Seller\ListingController;
+use App\Http\Controllers\Seller\SupplyScheduleController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\ShipmentDocumentController;
 use Illuminate\Support\Facades\Route;
@@ -157,6 +158,16 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{listing}/edit', [ListingController::class, 'edit'])->name('edit');
         Route::put('/{listing}', [ListingController::class, 'update'])->name('update');
         Route::post('/{listing}/arsip', [ListingController::class, 'archive'])->name('archive');
+    });
+
+    // PBI-10 (SYM-14): Jadwal Pasokan Berkala (Seller)
+    Route::prefix('seller/jadwal-pasokan')->name('seller.schedules.')->group(function () {
+        Route::get('/', [SupplyScheduleController::class, 'index'])->name('index');
+        Route::get('/buat', [SupplyScheduleController::class, 'create'])->name('create');
+        Route::post('/', [SupplyScheduleController::class, 'store'])->name('store');
+        Route::get('/{schedule}/ubah', [SupplyScheduleController::class, 'edit'])->name('edit');
+        Route::put('/{schedule}', [SupplyScheduleController::class, 'update'])->name('update');
+        Route::post('/{schedule}/hentikan', [SupplyScheduleController::class, 'stop'])->name('stop');
     });
 
     // PBI-09 (SYM-13): Moderasi Listing (Admin)
