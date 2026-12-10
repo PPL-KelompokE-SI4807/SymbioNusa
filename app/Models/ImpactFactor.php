@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use Database\Factories\ImpactFactorFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ImpactFactor extends Model
 {
+    /** @use HasFactory<ImpactFactorFactory> */
     use HasFactory;
 
     protected $table = 'impact_factors';
@@ -41,11 +43,13 @@ class ImpactFactor extends Model
             'substitution_rate' => 'decimal:2',
             'harga_virgin_ref' => 'decimal:2',
             'biaya_buang_ref' => 'decimal:2',
+            'versi' => 'integer',
             'berlaku_dari' => 'date',
             'aktif' => 'boolean',
         ];
     }
 
+    /** @return BelongsTo<Category, $this> */
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class, 'categories_id_categories', 'id_categories');

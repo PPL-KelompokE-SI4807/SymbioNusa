@@ -31,15 +31,17 @@ class ImpactLog extends Model
     protected function casts(): array
     {
         return [
-            'tonase_ton' => 'decimal:4',
+            'tonase_ton' => 'decimal:3',
             'hemat_seller_rp' => 'decimal:2',
             'hemat_buyer_rp' => 'decimal:2',
-            'co2e_dihindari_kg' => 'decimal:4',
-            'co2e_angkutan_kg' => 'decimal:4',
-            'co2e_net_kg' => 'decimal:4',
+            'co2e_dihindari_kg' => 'decimal:2',
+            'co2e_angkutan_kg' => 'decimal:2',
+            'co2e_net_kg' => 'decimal:2',
+            'versi_faktor' => 'integer',
         ];
     }
 
+    /** @return BelongsTo<PurchaseOrder, $this> */
     public function purchaseOrder(): BelongsTo
     {
         return $this->belongsTo(PurchaseOrder::class, 'purchase_orders_id_purchase_order', 'id_purchase_order');
