@@ -70,6 +70,60 @@ class ImpactFactorServiceTest extends TestCase
         app(ImpactFactorService::class)->create($parameters);
     }
 
+    public function test_activation_replaces_current_version_only_in_the_same_category(): void
+    {
+        $current = ImpactFactor::factory()->create(['aktif' => true]);
+        $otherCategoryFactor = ImpactFactor::factory()->create(['aktif' => true]);
+        $next = ImpactFactor::factory()->create([
+            'categories_id_categories' => $current->categories_id_categories,
+            'versi' => 2,
+            'berlaku_dari' => now('Asia/Jakarta')->toDateString(),
+        ]);
+        $service = app(ImpactFactorService::class);
+
+        $this->assertTrue($service->activate($next)->aktif);
+        $this->assertTrue($service->activate($next)->aktif);
+        $this->assertFalse($current->fresh()->aktif);
+        $this->assertTrue($otherCategoryFactor->fresh()->aktif);
+        $this->assertSame(1, $next->category->impactFactors()->where('aktif', true)->count());
+        $this->assertSame(2, $next->category->impactFactors()->count());
+    }
+
+    public function test_activation_rejects_versions_before_their_effective_date(): void
+    {
+        $queued = ImpactFactor::factory()->create(['berlaku_dari' => now('Asia/Jakarta')->addDay()->toDateString()]);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('Versi hanya bisa diaktifkan mulai tanggal berlaku.');
+
+        app(ImpactFactorService::class)->activate($queued);
+    }
+
+    public function test_activation_rejects_incomplete_legacy_versions(): void
+    {
+        $incomplete = ImpactFactor::factory()->create(['ef_buang' => null]);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('Parameter versi belum lengkap.');
+
+        app(ImpactFactorService::class)->activate($incomplete);
+    }
+
+    public function test_activation_cannot_replace_an_active_factor_with_an_older_version(): void
+    {
+        $previous = ImpactFactor::factory()->create();
+        ImpactFactor::factory()->create([
+            'categories_id_categories' => $previous->categories_id_categories,
+            'versi' => 2,
+            'aktif' => true,
+        ]);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('Versi yang lebih baru sudah aktif untuk kategori ini.');
+
+        app(ImpactFactorService::class)->activate($previous);
+    }
+
     private function parametersFor(Category $category): array
     {
         return [
