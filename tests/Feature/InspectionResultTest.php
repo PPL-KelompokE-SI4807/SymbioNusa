@@ -1,0 +1,323 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\InspectionEvidenceSource;
+use App\Enums\InspectionOutcome;
+use App\Enums\InspectionResultStatus;
+use App\Enums\OrderStatus;
+use App\Models\Category;
+use App\Models\Company;
+use App\Models\Inspection;
+use App\Models\InspectionResult;
+use App\Models\Listing;
+use App\Models\PurchaseOrder;
+use App\Models\RfqContract;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\TestCase;
+
+#[Group('SYM-23')]
+class InspectionResultTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    protected User $admin;
+
+    protected User $inspector;
+
+    protected User $otherInspector;
+
+    protected User $seller;
+
+    protected User $buyer;
+
+    protected User $outsiderCompanyUser;
+
+    protected Company $sellerCompany;
+
+    protected Company $buyerCompany;
+
+    protected Category $category;
+
+    protected PurchaseOrder $purchaseOrder;
+
+    protected Inspection $inspection;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::factory()->admin()->create();
+        $this->inspector = User::factory()->inspector()->create();
+        $this->otherInspector = User::factory()->inspector()->create();
+
+        $this->sellerCompany = Company::factory()->seller()->create();
+        $this->buyerCompany = Company::factory()->buyer()->create();
+        $outsiderCompany = Company::factory()->buyer()->create();
+
+        $this->seller = User::factory()->seller($this->sellerCompany)->create();
+        $this->buyer = User::factory()->buyer($this->buyerCompany)->create();
+        $this->outsiderCompanyUser = User::factory()->buyer($outsiderCompany)->create();
+
+        $this->category = Category::factory()->create([
+            'nama' => 'Plastik PP Uji Mutu',
+            'kadar_air_maks_persen' => 5.00,
+            'toleransi_kadar_air_poin' => 1.00,
+            'spec_schema' => [
+                ['nama' => 'Kadar Air', 'tipe' => 'number', 'satuan' => '%', 'wajib' => true],
+                ['nama' => 'Warna', 'tipe' => 'text', 'satuan' => '', 'wajib' => true],
+                ['nama' => 'Tingkat Kebersihan', 'tipe' => 'select', 'pilihan' => ['Bersih', 'Cukup Bersih', 'Kotor'], 'wajib' => false],
+            ],
+        ]);
+
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $this->sellerCompany->id_company,
+            'categories_id_categories' => $this->category->id_categories,
+            'spesifikasi' => [
+                'Kadar Air' => '4.5',
+                'Warna' => 'Bening',
+            ],
+        ]);
+
+        $contract = RfqContract::factory()->disepakati()->create([
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'listings_id_listings' => $listing->id_listings,
+        ]);
+
+        $this->purchaseOrder = PurchaseOrder::factory()->create([
+            'companies_id_seller' => $this->sellerCompany->id_company,
+            'companies_id_buyer' => $this->buyerCompany->id_company,
+            'rfq_contracts_id_rfq_contract' => $contract->id_rfq_contract,
+            'kadar_air_maks_persen' => '5.00',
+            'toleransi_kadar_air_poin' => '1.00',
+            'status' => OrderStatus::INSPEKSI,
+        ]);
+
+        $this->inspection = Inspection::factory()->desk()->create([
+            'purchase_orders_id_purchase_order' => $this->purchaseOrder->id_purchase_order,
+            'users_id_user' => $this->inspector->id_user,
+            'status' => Inspection::STATUS_DITUGASKAN,
+        ]);
+    }
+
+    public function test_inspector_dan_admin_dapat_melihat_daftar_laporan_mutu(): void
+    {
+        $otherPo = PurchaseOrder::factory()->create([
+            'status' => OrderStatus::INSPEKSI,
+        ]);
+        Inspection::factory()->create([
+            'purchase_orders_id_purchase_order' => $otherPo->id_purchase_order,
+            'users_id_user' => $this->otherInspector->id_user,
+        ]);
+
+        $inspectorResponse = $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.index'));
+
+        $inspectorResponse->assertOk();
+        $inspectorResponse->assertSee('Laporan Verifikasi Mutu');
+        $inspectorResponse->assertSee('PO #'.$this->purchaseOrder->id_purchase_order);
+        $inspectorResponse->assertDontSee('PO #'.$otherPo->id_purchase_order);
+
+        $adminResponse = $this->actingAs($this->admin)
+            ->get(route('inspector.reports.index'));
+
+        $adminResponse->assertOk();
+        $adminResponse->assertSee('PO #'.$this->purchaseOrder->id_purchase_order);
+        $adminResponse->assertSee('PO #'.$otherPo->id_purchase_order);
+
+        $this->actingAs($this->seller)
+            ->get(route('inspector.reports.index'))
+            ->assertForbidden();
+    }
+
+    public function test_inspector_dapat_menyimpan_dan_merevisi_draf_beserta_lampiran(): void
+    {
+        Storage::fake('local');
+
+        $file = UploadedFile::fake()->create('hasil-awal.pdf', 120, 'application/pdf');
+
+        $response = $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => [
+                'kadar_air' => '4.5',
+                'warna' => '',
+            ],
+            'sumber_bukti_param' => [
+                'kadar_air' => InspectionEvidenceSource::FOTO->value,
+            ],
+            'ringkasan' => 'Pengukuran awal dari foto sampel.',
+            'lampiran' => $file,
+        ]);
+
+        $response->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $result = InspectionResult::where('inspections_id_inspection', $this->inspection->id_inspection)->firstOrFail();
+        $this->assertSame(InspectionResultStatus::DRAF, $result->status);
+        $this->assertNull($result->hasil);
+        $this->assertNotNull($result->lampiran_url);
+        Storage::disk('local')->assertExists($result->lampiran_url);
+
+        $this->assertSame(Inspection::STATUS_DIPROSES, $this->inspection->fresh()->status);
+        $this->assertSame(OrderStatus::INSPEKSI, $this->purchaseOrder->fresh()->status);
+
+        // Penilaian otomatis terlihat "Sebagian lolos" karena parameter wajib Warna belum diisi
+        $showResponse = $this->actingAs($this->inspector)->get(route('inspector.reports.show', $this->inspection));
+        $showResponse->assertOk();
+        $showResponse->assertSee('Sebagian lolos');
+
+        // Revisi draf sebelum finalisasi
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::LAB->value,
+            'nilai' => [
+                'kadar_air' => '4.2',
+                'warna' => 'Bening bersih',
+            ],
+            'ringkasan' => 'Revisi nilai setelah sertifikat lab.',
+        ])->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $revised = $result->fresh();
+        $this->assertSame(InspectionEvidenceSource::LAB, $revised->sumber_bukti);
+        $this->assertSame('Revisi nilai setelah sertifikat lab.', $revised->summaryText());
+    }
+
+    public function test_finalisasi_lulus_mengubah_status_po_ke_lolos_inspeksi_dan_kirim_notifikasi(): void
+    {
+        Storage::fake('local');
+
+        $response = $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'final',
+            'sumber_bukti' => InspectionEvidenceSource::LAB->value,
+            'nilai' => [
+                'kadar_air' => '5.5', // maks 5.00 + toleransi 1.00 = 6.00 -> lulus
+                'warna' => 'Bening',
+                'tingkat_kebersihan' => 'Bersih',
+            ],
+            'ringkasan' => 'Seluruh parameter memenuhi ambang batas kategori.',
+            'lampiran' => UploadedFile::fake()->create('laporan-mutu.pdf', 150, 'application/pdf'),
+        ]);
+
+        $response->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $result = InspectionResult::where('inspections_id_inspection', $this->inspection->id_inspection)->firstOrFail();
+        $this->assertSame(InspectionResultStatus::FINAL, $result->status);
+        $this->assertSame(InspectionOutcome::LULUS, $result->hasil);
+        $this->assertSame(Inspection::STATUS_SELESAI, $this->inspection->fresh()->status);
+        $this->assertSame(OrderStatus::LOLOS_INSPEKSI, $this->purchaseOrder->fresh()->status);
+
+        $this->assertDatabaseHas('order_status_history', [
+            'purchase_orders_id_purchase_order' => $this->purchaseOrder->id_purchase_order,
+            'dari' => OrderStatus::INSPEKSI->value,
+            'ke' => OrderStatus::LOLOS_INSPEKSI->value,
+            'users_id_user' => $this->inspector->id_user,
+        ]);
+
+        $this->assertGreaterThan(0, DB::table('notifications')
+            ->where('users_id_user', $this->seller->id_user)
+            ->where('jenis', 'INSPEKSI_LOLOS')
+            ->count());
+        $this->assertGreaterThan(0, DB::table('notifications')
+            ->where('users_id_user', $this->buyer->id_user)
+            ->where('jenis', 'INSPEKSI_LOLOS')
+            ->count());
+
+        // Laporan yang sudah FINAL tidak bisa diubah lagi
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => ['kadar_air' => '4.0', 'warna' => 'Bening'],
+        ])->assertForbidden();
+    }
+
+    public function test_finalisasi_gagal_bila_kadar_air_melewati_ambang_toleransi(): void
+    {
+        $response = $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'final',
+            'sumber_bukti' => InspectionEvidenceSource::LAPANGAN->value,
+            'nilai' => [
+                'kadar_air' => '7.5', // melebihi batas 6.00
+                'warna' => 'Bening',
+            ],
+            'ringkasan' => 'Kadar air melebihi ambang maksimum kategori.',
+        ]);
+
+        $response->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $result = InspectionResult::where('inspections_id_inspection', $this->inspection->id_inspection)->firstOrFail();
+        $this->assertSame(InspectionResultStatus::FINAL, $result->status);
+        $this->assertSame(InspectionOutcome::GAGAL, $result->hasil);
+        $this->assertSame(OrderStatus::GAGAL_INSPEKSI, $this->purchaseOrder->fresh()->status);
+
+        $this->assertGreaterThan(0, DB::table('notifications')
+            ->where('users_id_user', $this->buyer->id_user)
+            ->where('jenis', 'INSPEKSI_GAGAL')
+            ->count());
+    }
+
+    public function test_validasi_gagal_bila_parameter_wajib_kosong_atau_lampiran_tidak_valid(): void
+    {
+        // Parameter wajib Warna dikosongkan saat finalisasi
+        $missingRequired = $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'final',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => [
+                'kadar_air' => '4.5',
+                'warna' => '',
+            ],
+        ]);
+        $missingRequired->assertSessionHasErrors(['nilai']);
+
+        // Berkas bukan PDF/JPG/PNG ditolak
+        $invalidFile = $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'lampiran' => UploadedFile::fake()->create('malware.exe', 50, 'application/octet-stream'),
+        ]);
+        $invalidFile->assertSessionHasErrors(['lampiran']);
+    }
+
+    public function test_otorisasi_baca_unduh_lampiran_dan_penolakan_perusahaan_atau_inspector_lain(): void
+    {
+        Storage::fake('local');
+        $path = Storage::disk('local')->putFile(
+            "inspections/{$this->inspection->id_inspection}",
+            UploadedFile::fake()->create('lampiran-uji.pdf', 80, 'application/pdf')
+        );
+
+        // Saat masih DRAF: Seller/Buyer tidak boleh lihat/unduh, hanya Inspector terkait & Admin
+        $result = InspectionResult::factory()->draf()->create([
+            'inspections_id_inspection' => $this->inspection->id_inspection,
+            'lampiran_url' => $path,
+        ]);
+
+        $this->actingAs($this->seller)->get(route('inspector.reports.show', $this->inspection))->assertForbidden();
+        $this->actingAs($this->buyer)->get(route('inspector.reports.download', $this->inspection))->assertForbidden();
+        $this->actingAs($this->otherInspector)->get(route('inspector.reports.show', $this->inspection))->assertForbidden();
+        $this->actingAs($this->otherInspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+        ])->assertForbidden();
+
+        // Ubah menjadi FINAL: Seller, Buyer, Admin boleh lihat & unduh; perusahaan luar tetap 403
+        $result->update([
+            'status' => InspectionResultStatus::FINAL,
+            'hasil' => InspectionOutcome::LULUS,
+        ]);
+
+        $this->actingAs($this->seller)->get(route('inspector.reports.show', $this->inspection))->assertOk();
+        $this->actingAs($this->buyer)->get(route('inspector.reports.show', $this->inspection))->assertOk();
+        $this->actingAs($this->admin)->get(route('inspector.reports.show', $this->inspection))->assertOk();
+
+        $this->actingAs($this->buyer)->get(route('inspector.reports.download', $this->inspection))->assertOk();
+        $this->actingAs($this->seller)->get(route('inspector.reports.download', $this->inspection))->assertOk();
+
+        $this->actingAs($this->outsiderCompanyUser)->get(route('inspector.reports.show', $this->inspection))->assertForbidden();
+        $this->actingAs($this->outsiderCompanyUser)->get(route('inspector.reports.download', $this->inspection))->assertForbidden();
+    }
+}
