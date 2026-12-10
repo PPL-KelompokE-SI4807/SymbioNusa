@@ -18,7 +18,7 @@
     @if (in_array(auth()->user()?->role, ['INSPECTOR', 'ADMIN'], true))
         <a href="{{ route('inspector.reports.index') }}" class="hover:underline">Laporan Mutu</a>
         <span class="mx-2 text-on-surface-muted" aria-hidden="true">/</span>
-    @else
+    @elseif ($po)
         <a href="{{ route('po.show', $po->id_purchase_order) }}" class="hover:underline">PO #{{ $po->id_purchase_order }}</a>
         <span class="mx-2 text-on-surface-muted" aria-hidden="true">/</span>
     @endif
@@ -312,10 +312,15 @@
                                     </x-ui.button>
                                 </div>
                             @else
+                                @php
+                                    $backUrl = in_array(auth()->user()?->role, ['INSPECTOR', 'ADMIN'], true)
+                                        ? route('inspector.reports.index')
+                                        : ($po ? route('po.show', $po->id_purchase_order) : route('po.index'));
+                                @endphp
                                 <div class="border-t border-outline pt-4">
                                     <x-ui.button
                                         variant="secondary"
-                                        href="{{ in_array(auth()->user()?->role, ['INSPECTOR', 'ADMIN'], true) ? route('inspector.reports.index') : route('po.show', $po->id_purchase_order) }}"
+                                        href="{{ $backUrl }}"
                                     >
                                         Kembali
                                     </x-ui.button>

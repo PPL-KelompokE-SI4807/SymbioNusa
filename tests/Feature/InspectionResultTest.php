@@ -442,4 +442,155 @@ class InspectionResultTest extends TestCase
         Storage::disk('local')->assertExists($newMainPath);
         Storage::disk('local')->assertExists($newParamPath);
     }
+
+    public function test_filter_status_daftar_laporan_mutu_berfungsi_untuk_belum_diisi_draf_dan_final(): void
+    {
+        $poDraft = PurchaseOrder::factory()->create(['status' => OrderStatus::INSPEKSI]);
+        $insDraft = Inspection::factory()->diproses()->create([
+            'purchase_orders_id_purchase_order' => $poDraft->id_purchase_order,
+            'users_id_user' => $this->inspector->id_user,
+        ]);
+        InspectionResult::factory()->draf()->create([
+            'inspections_id_inspection' => $insDraft->id_inspection,
+        ]);
+
+        $poFinal = PurchaseOrder::factory()->create(['status' => OrderStatus::LOLOS_INSPEKSI]);
+        $insFinal = Inspection::factory()->selesai()->create([
+            'purchase_orders_id_purchase_order' => $poFinal->id_purchase_order,
+            'users_id_user' => $this->inspector->id_user,
+        ]);
+        InspectionResult::factory()->lulus()->create([
+            'inspections_id_inspection' => $insFinal->id_inspection,
+        ]);
+
+        // Filter BELUM_DIISI hanya memuat PO inspeksi awal
+        $belumDiisi = $this->actingAs($this->inspector)->get(route('inspector.reports.index', ['status' => 'BELUM_DIISI']));
+        $belumDiisi->assertOk();
+        $belumDiisi->assertSee('PO #'.$this->purchaseOrder->id_purchase_order);
+        $belumDiisi->assertDontSee('PO #'.$poDraft->id_purchase_order);
+        $belumDiisi->assertDontSee('PO #'.$poFinal->id_purchase_order);
+
+        // Filter DRAF hanya memuat PO draf
+        $draf = $this->actingAs($this->inspector)->get(route('inspector.reports.index', ['status' => 'DRAF']));
+        $draf->assertOk();
+        $draf->assertSee('PO #'.$poDraft->id_purchase_order);
+        $draf->assertDontSee('PO #'.$this->purchaseOrder->id_purchase_order);
+        $draf->assertDontSee('PO #'.$poFinal->id_purchase_order);
+
+        // Filter FINAL hanya memuat PO final
+        $final = $this->actingAs($this->inspector)->get(route('inspector.reports.index', ['status' => 'FINAL']));
+        $final->assertOk();
+        $final->assertSee('PO #'.$poFinal->id_purchase_order);
+        $final->assertDontSee('PO #'.$this->purchaseOrder->id_purchase_order);
+        $final->assertDontSee('PO #'.$poDraft->id_purchase_order);
+    }
+
+    public function test_evaluasi_parameter_select_tidak_sesuai_dan_fallback_tanpa_spec_schema(): void
+    {
+        // Pilihan select di luar daftar opsi kategori dinilai GAGAL saat finalisasi
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'final',
+            'sumber_bukti' => InspectionEvidenceSource::LAPANGAN->value,
+            'nilai' => [
+                'kadar_air' => '4.0',
+                'warna' => 'Bening',
+                'tingkat_kebersihan' => 'Sangat Kotor',
+            ],
+            'ringkasan' => 'Tingkat kebersihan tidak sesuai opsi standar.',
+        ])->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $result = InspectionResult::where('inspections_id_inspection', $this->inspection->id_inspection)->firstOrFail();
+        $this->assertSame(InspectionOutcome::GAGAL, $result->hasil);
+        $this->assertSame(OrderStatus::GAGAL_INSPEKSI, $this->purchaseOrder->fresh()->status);
+
+        // Kategori tanpa spec_schema dan PO tanpa kadar_air_maks_persen memakai parameter fallback
+        $plainCategory = Category::factory()->create([
+            'nama' => 'Kategori Umum Tanpa Schema',
+            'kadar_air_maks_persen' => null,
+            'toleransi_kadar_air_poin' => null,
+            'spec_schema' => null,
+        ]);
+        $plainListing = Listing::factory()->create([
+            'companies_id_company' => $this->sellerCompany->id_company,
+            'categories_id_categories' => $plainCategory->id_categories,
+            'spesifikasi' => [],
+        ]);
+        $plainContract = RfqContract::factory()->disepakati()->create([
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'listings_id_listings' => $plainListing->id_listings,
+        ]);
+        $plainPo = PurchaseOrder::factory()->create([
+            'companies_id_seller' => $this->sellerCompany->id_company,
+            'companies_id_buyer' => $this->buyerCompany->id_company,
+            'rfq_contracts_id_rfq_contract' => $plainContract->id_rfq_contract,
+            'kadar_air_maks_persen' => null,
+            'toleransi_kadar_air_poin' => null,
+            'status' => OrderStatus::INSPEKSI,
+        ]);
+        $plainInspection = Inspection::factory()->desk()->create([
+            'purchase_orders_id_purchase_order' => $plainPo->id_purchase_order,
+            'users_id_user' => $this->inspector->id_user,
+            'status' => Inspection::STATUS_DITUGASKAN,
+        ]);
+
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.show', $plainInspection))
+            ->assertOk()
+            ->assertSee('Kesesuaian Spesifikasi Material');
+
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $plainInspection), [
+            'aksi' => 'final',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => ['kesesuaian_spesifikasi' => 'Sesuai'],
+        ])->assertRedirect(route('inspector.reports.show', $plainInspection));
+
+        $plainResult = InspectionResult::where('inspections_id_inspection', $plainInspection->id_inspection)->firstOrFail();
+        $this->assertSame(InspectionOutcome::LULUS, $plainResult->hasil);
+        $this->assertSame(OrderStatus::LOLOS_INSPEKSI, $plainPo->fresh()->status);
+    }
+
+    public function test_finalisasi_dari_po_dikonfirmasi_mencatat_transisi_inspeksi_lalu_lolos_inspeksi(): void
+    {
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $this->sellerCompany->id_company,
+            'categories_id_categories' => $this->category->id_categories,
+        ]);
+        $contract = RfqContract::factory()->disepakati()->create([
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'listings_id_listings' => $listing->id_listings,
+        ]);
+        $confirmedPo = PurchaseOrder::factory()->dikonfirmasi()->create([
+            'companies_id_seller' => $this->sellerCompany->id_company,
+            'companies_id_buyer' => $this->buyerCompany->id_company,
+            'rfq_contracts_id_rfq_contract' => $contract->id_rfq_contract,
+            'kadar_air_maks_persen' => '5.00',
+            'toleransi_kadar_air_poin' => '1.00',
+        ]);
+        $inspection = Inspection::factory()->desk()->create([
+            'purchase_orders_id_purchase_order' => $confirmedPo->id_purchase_order,
+            'users_id_user' => $this->inspector->id_user,
+            'status' => Inspection::STATUS_DITUGASKAN,
+        ]);
+
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $inspection), [
+            'aksi' => 'final',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => [
+                'kadar_air' => '4.8',
+                'warna' => 'Bening',
+            ],
+        ])->assertRedirect(route('inspector.reports.show', $inspection));
+
+        $this->assertSame(OrderStatus::LOLOS_INSPEKSI, $confirmedPo->fresh()->status);
+        $this->assertDatabaseHas('order_status_history', [
+            'purchase_orders_id_purchase_order' => $confirmedPo->id_purchase_order,
+            'dari' => OrderStatus::DIKONFIRMASI->value,
+            'ke' => OrderStatus::INSPEKSI->value,
+        ]);
+        $this->assertDatabaseHas('order_status_history', [
+            'purchase_orders_id_purchase_order' => $confirmedPo->id_purchase_order,
+            'dari' => OrderStatus::INSPEKSI->value,
+            'ke' => OrderStatus::LOLOS_INSPEKSI->value,
+        ]);
+    }
 }
