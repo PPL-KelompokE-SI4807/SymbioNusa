@@ -61,6 +61,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/', [ImpactFactorController::class, 'index'])->name('index');
         Route::get('/versi-baru', [ImpactFactorController::class, 'create'])->name('create');
         Route::post('/', [ImpactFactorController::class, 'store'])->name('store');
+        Route::get('/{impactFactor}', [ImpactFactorController::class, 'show'])->name('show');
+        Route::post('/{impactFactor}/aktifkan', [ImpactFactorController::class, 'activate'])->name('activate');
     });
 
     // PBI-01 (SYM-5): Registri Inspector & Sertifikasi Kompetensi

@@ -42,4 +42,20 @@ class ImpactFactorController extends Controller
         return redirect()->route('admin.impact-factors.index', ['kategori' => $factor->categories_id_categories])
             ->with('success', 'Versi v'.$factor->versi.' disimpan sebagai Nonaktif.');
     }
+
+    public function show(ImpactFactor $impactFactor, ImpactFactorService $service): View
+    {
+        Gate::authorize('view', $impactFactor);
+
+        return view('impact-factors.show', $service->review($impactFactor));
+    }
+
+    public function activate(ImpactFactor $impactFactor, ImpactFactorService $service): RedirectResponse
+    {
+        Gate::authorize('activate', $impactFactor);
+        $factor = $service->activate($impactFactor);
+
+        return redirect()->route('admin.impact-factors.show', $factor)
+            ->with('success', 'Versi v'.$factor->versi.' sekarang aktif.');
+    }
 }

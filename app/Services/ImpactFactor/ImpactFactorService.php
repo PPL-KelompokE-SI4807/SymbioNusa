@@ -54,26 +54,11 @@ class ImpactFactorService
             $category = $this->lockEligibleCategory($factor->categories_id_categories);
             $target = $category->impactFactors()->lockForUpdate()->findOrFail($factor->id_impact_factor);
 
-            if ($target->berlaku_dari === null || $target->berlaku_dari->toDateString() > now('Asia/Jakarta')->toDateString()) {
-                throw ValidationException::withMessages([
-                    'berlaku_dari' => 'Versi hanya bisa diaktifkan mulai tanggal berlaku.',
-                ]);
-            }
-
-            if (in_array(null, $target->only([
-                'ef_buang', 'ef_virgin', 'ef_proses', 'ef_trans', 'substitution_rate', 'harga_virgin_ref', 'biaya_buang_ref',
-            ]), true)) {
-                throw ValidationException::withMessages([
-                    'versi' => 'Parameter versi belum lengkap. Buat versi baru dengan parameter lengkap.',
-                ]);
-            }
-
             $active = $category->impactFactors()->where('aktif', true)->orderByDesc('versi')->lockForUpdate()->first();
+            $errors = $this->activationErrors($target, $active);
 
-            if ($active !== null && $active->versi > $target->versi) {
-                throw ValidationException::withMessages([
-                    'versi' => 'Versi yang lebih baru sudah aktif untuk kategori ini.',
-                ]);
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
             }
 
             $category->impactFactors()->where('aktif', true)->whereKeyNot($target->getKey())->update(['aktif' => false]);
@@ -83,16 +68,53 @@ class ImpactFactorService
         }, attempts: 3);
     }
 
+    /** @return array{factor: ImpactFactor, active: ImpactFactor|null, activationError: string|null} */
+    public function review(ImpactFactor $factor): array
+    {
+        $category = $factor->category;
+        $active = $category->impactFactors()->where('aktif', true)->orderByDesc('versi')->first();
+        $errors = $this->eligibleCategory($category)
+            ? $this->activationErrors($factor, $active)
+            : ['categories_id_categories' => 'Kategori harus aktif dan non-B3 untuk mengaktifkan versi.'];
+
+        return ['factor' => $factor, 'active' => $active, 'activationError' => array_values($errors)[0] ?? null];
+    }
+
+    /** @return array<string, string> */
+    private function activationErrors(ImpactFactor $target, ?ImpactFactor $active): array
+    {
+        if ($target->berlaku_dari === null || $target->berlaku_dari->toDateString() > now('Asia/Jakarta')->toDateString()) {
+            return ['berlaku_dari' => 'Versi hanya bisa diaktifkan mulai tanggal berlaku.'];
+        }
+
+        if (in_array(null, $target->only([
+            'ef_buang', 'ef_virgin', 'ef_proses', 'ef_trans', 'substitution_rate', 'harga_virgin_ref', 'biaya_buang_ref',
+        ]), true)) {
+            return ['versi' => 'Parameter versi belum lengkap. Buat versi baru dengan parameter lengkap.'];
+        }
+
+        if ($active !== null && $active->versi > $target->versi) {
+            return ['versi' => 'Versi yang lebih baru sudah aktif untuk kategori ini.'];
+        }
+
+        return [];
+    }
+
     private function lockEligibleCategory(int|string $categoryId): Category
     {
         $category = Category::query()->lockForUpdate()->find($categoryId);
 
-        if ($category === null || $category->status !== 'AKTIF' || $category->is_b3_prohibited) {
+        if ($category === null || ! $this->eligibleCategory($category)) {
             throw ValidationException::withMessages([
                 'categories_id_categories' => 'Pilih kategori material aktif dan non-B3.',
             ]);
         }
 
         return $category;
+    }
+
+    private function eligibleCategory(Category $category): bool
+    {
+        return $category->status === 'AKTIF' && ! $category->is_b3_prohibited;
     }
 }

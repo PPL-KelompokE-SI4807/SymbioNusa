@@ -88,7 +88,8 @@
                         </th>
                     @endforeach
                     <th scope="col" class="px-2">Berlaku Sejak</th>
-                    <th scope="col" class="pr-5 pl-2">Status</th>
+                    <th scope="col" class="px-2">Status</th>
+                    <th scope="col" class="pr-5 pl-2">Aksi</th>
                 </x-slot:head>
                 @foreach ($factors as $factor)
                     @php($active = $factor->aktif ? '1' : '0')
@@ -100,7 +101,11 @@
                             <td class="px-2 py-3 text-right whitespace-nowrap tabular-nums">{{ $value === null ? '–' : Format::number($value, $scale) }}</td>
                         @endforeach
                         <td class="px-2 py-3 whitespace-nowrap">{{ Format::date($factor->berlaku_dari) }}</td>
-                        <td class="py-3 pr-5 pl-2"><x-ui.badge :variant="StatusMap::badge($statusKey, $active)">{{ StatusMap::label($statusKey, $active) }}</x-ui.badge></td>
+                        <td class="px-2 py-3"><x-ui.badge :variant="StatusMap::badge($statusKey, $active)">{{ StatusMap::label($statusKey, $active) }}</x-ui.badge></td>
+                        <td class="pr-5 pl-2">
+                            <x-ui.button variant="text" class="min-h-9 px-2" :href="route('admin.impact-factors.show', $factor)"
+                                         :aria-label="'Lihat versi v'.$factor->versi.' '.$factor->category->nama">Lihat</x-ui.button>
+                        </td>
                     </tr>
                 @endforeach
             </x-ui.table>
@@ -129,6 +134,8 @@
                                     </div>
                                 @endforeach
                             </dl>
+                            <x-ui.button variant="text" class="mb-2 min-h-11 px-2" :href="route('admin.impact-factors.show', $factor)"
+                                         :aria-label="'Lihat versi v'.$factor->versi.' '.$factor->category->nama">Lihat versi</x-ui.button>
                         </details>
                     </li>
                 @endforeach
