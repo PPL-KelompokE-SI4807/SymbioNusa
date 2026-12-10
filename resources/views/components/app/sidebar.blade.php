@@ -43,6 +43,7 @@
                 ['label' => 'Listing Saya', 'icon' => 'layers', 'route' => 'seller.listings.index', 'active' => 'seller.listings.*'],
                 ['label' => 'Jadwal Pasokan', 'icon' => 'calendar', 'route' => null],
                 ['label' => 'Papan Kebutuhan', 'icon' => 'clipboard', 'route' => 'seller.demands.index', 'active' => 'seller.demands.*'],
+                ['label' => 'Daftar Pantau', 'icon' => 'eye', 'route' => 'watchlists.index', 'active' => 'watchlists.*'],
             ],
             'TRANSAKSI' => [
                 ['label' => 'RFQ Masuk', 'icon' => 'chat', 'route' => 'rfq.index', 'active' => 'rfq.*'],
@@ -63,7 +64,7 @@
             'PASAR' => [
                 ['label' => 'Katalog Material', 'icon' => 'search', 'route' => 'catalog.index', 'active' => 'catalog.*'],
                 ['label' => 'Kebutuhan Saya', 'icon' => 'clipboard', 'route' => 'buyer.demands.index', 'active' => 'buyer.demands.*'],
-                ['label' => 'Daftar Pantau', 'icon' => 'eye', 'route' => null],
+                ['label' => 'Daftar Pantau', 'icon' => 'eye', 'route' => 'watchlists.index', 'active' => 'watchlists.*'],
             ],
             'TRANSAKSI' => [
                 ['label' => 'RFQ & Negosiasi', 'icon' => 'chat', 'route' => 'rfq.index', 'active' => 'rfq.*'],
