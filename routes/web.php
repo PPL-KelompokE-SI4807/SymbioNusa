@@ -10,7 +10,9 @@ use App\Http\Controllers\CompanyDocumentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandRequestController;
 use App\Http\Controllers\DocumentVerificationController;
+use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\InspectorProfileController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RfqController;
@@ -87,10 +89,28 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/create', [PurchaseOrderController::class, 'create'])->name('create')->middleware('company.verified');
         Route::post('/', [PurchaseOrderController::class, 'store'])->name('store')->middleware('company.verified');
         Route::get('/{po}', [PurchaseOrderController::class, 'show'])->name('show');
+        Route::delete('/{po}', [PurchaseOrderController::class, 'destroy'])->name('destroy');
         Route::post('/{po}/send', [PurchaseOrderController::class, 'send'])->name('send')->middleware('company.verified');
         Route::post('/{po}/confirm', [PurchaseOrderController::class, 'confirm'])->name('confirm')->middleware('company.verified');
         Route::post('/{po}/reject', [PurchaseOrderController::class, 'reject'])->name('reject');
         Route::post('/{po}/cancel', [PurchaseOrderController::class, 'cancel'])->name('cancel');
+    });
+
+    // PBI-06 (SYM-10): pengelolaan invoice
+    Route::prefix('seller/invoices')->name('seller.invoices.')->group(function () {
+        Route::get('/daftar', [InvoiceController::class, 'sellerIndex'])->name('manage');
+        Route::get('/terbitkan', [InvoiceController::class, 'create'])->name('create');
+        Route::post('/terbitkan', [InvoiceController::class, 'store'])->name('store');
+        Route::post('/{invoice}/void', [InvoiceController::class, 'void'])->name('void');
+    });
+
+    Route::prefix('invoices')->name('invoices.')->group(function () {
+        Route::get('/{invoice}', [InvoiceController::class, 'show'])->name('show');
+        Route::get('/{invoice}/pdf', [InvoiceController::class, 'download'])->name('download');
+    });
+
+    Route::prefix('buyer/invoices')->name('buyer.invoices.')->group(function () {
+        Route::get('/daftar', [InvoiceController::class, 'buyerIndex'])->name('manage');
     });
 
     // PBI-07: Verifikasi Pembayaran (Buyer & Seller)
@@ -177,6 +197,16 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{shipment}/manifes', [ShipmentController::class, 'manifest'])->name('manifest');
         Route::get('/{shipment}/dokumen/{document}', [ShipmentDocumentController::class, 'download'])->name('documents.download');
         Route::delete('/{shipment}/dokumen/{document}', [ShipmentDocumentController::class, 'destroy'])->name('documents.destroy');
+    });
+
+    // PBI-12 (SYM-16): Penerimaan Barang & Realisasi Tonase (Buyer mencatat & koreksi; Seller & Admin melihat)
+    Route::prefix('penerimaan')->name('goods-receipts.')->group(function () {
+        Route::get('/', [GoodsReceiptController::class, 'index'])->name('index');
+        Route::get('/catat', [GoodsReceiptController::class, 'create'])->name('create');
+        Route::post('/', [GoodsReceiptController::class, 'store'])->name('store');
+        Route::get('/{goodsReceipt}', [GoodsReceiptController::class, 'show'])->name('show');
+        Route::get('/{goodsReceipt}/koreksi', [GoodsReceiptController::class, 'edit'])->name('edit');
+        Route::put('/{goodsReceipt}', [GoodsReceiptController::class, 'update'])->name('update');
     });
 
     // Katalog Material (Publik / Buyer / Semua pengguna terautentikasi)

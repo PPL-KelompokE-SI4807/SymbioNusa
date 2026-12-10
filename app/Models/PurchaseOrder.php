@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Kolom sesuai DDL tabel `purchase_orders` (kolom DECIMAL di-cast "decimal:2", jadi berupa string).
@@ -27,6 +29,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Company|null $seller
  * @property-read Company|null $buyer
  * @property-read Collection<int, OrderStatusHistory> $statusHistory
+ * @property-read OrderStatusHistory|null $invoiceIssuance
+ * @property-read Invoice|null $invoice
  * @property-read Collection<int, Invoice> $invoices
  * @property-read Collection<int, Inspection> $inspections
  * @property-read Collection<int, DocumentVerification> $documentVerifications
@@ -106,6 +110,23 @@ class PurchaseOrder extends Model
             ->orderBy('id_order_status_history', 'asc');
     }
 
+    /**
+     * @return HasOne<OrderStatusHistory, $this>
+     */
+    public function invoiceIssuance(): HasOne
+    {
+        return $this->hasOne(OrderStatusHistory::class, 'purchase_orders_id_purchase_order', 'id_purchase_order')
+            ->ofMany(['id_order_status_history' => 'min'], fn ($query) => $query->where('ke', OrderStatus::INVOICED->value));
+    }
+
+    /**
+     * @return HasOne<Invoice, $this>
+     */
+    public function invoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class, 'purchase_orders_id_purchase_order', 'id_purchase_order');
+    }
+
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class, 'purchase_orders_id_purchase_order', 'id_purchase_order');
@@ -171,7 +192,70 @@ class PurchaseOrder extends Model
 
     public function canBeCancelled(): bool
     {
-        return in_array($this->status, [OrderStatus::DRAFT, OrderStatus::MENUNGGU_KONFIRMASI], true);
+        if (! in_array($this->status, [
+            OrderStatus::DRAFT,
+            OrderStatus::MENUNGGU_KONFIRMASI,
+            OrderStatus::DIKONFIRMASI,
+        ], true)) {
+            return false;
+        }
+
+        if ($this->relationLoaded('inspections')) {
+            return ! $this->inspections->contains(
+                fn (Inspection $inspection): bool => in_array($inspection->status, [
+                    Inspection::STATUS_DITUGASKAN,
+                    Inspection::STATUS_DIPROSES,
+                    Inspection::STATUS_SELESAI,
+                ], true)
+            );
+        }
+
+        return ! $this->inspections()
+            ->whereIn('status', [
+                Inspection::STATUS_DITUGASKAN,
+                Inspection::STATUS_DIPROSES,
+                Inspection::STATUS_SELESAI,
+            ])
+            ->exists();
+    }
+
+    public function canBeDeleted(): bool
+    {
+        return $this->status === OrderStatus::DRAFT;
+    }
+
+    /**
+     * Menghitung batas waktu konfirmasi Seller (default 48 jam sejak berstatus MENUNGGU_KONFIRMASI).
+     */
+    public function confirmationDeadline(): ?CarbonInterface
+    {
+        if ($this->status !== OrderStatus::MENUNGGU_KONFIRMASI) {
+            return null;
+        }
+
+        $sentHistory = $this->relationLoaded('statusHistory')
+            ? $this->statusHistory
+                ->where('ke', OrderStatus::MENUNGGU_KONFIRMASI->value)
+                ->last()
+            : $this->statusHistory()
+                ->where('ke', OrderStatus::MENUNGGU_KONFIRMASI->value)
+                ->reorder('id_order_status_history', 'desc')
+                ->first();
+
+        if (! $sentHistory instanceof OrderStatusHistory || $sentHistory->waktu === null) {
+            return null;
+        }
+
+        $hours = (int) config('symbionusa.po_confirmation_limit_hours', 48);
+
+        return $sentHistory->waktu->copy()->addHours($hours);
+    }
+
+    public function isConfirmationOverdue(): bool
+    {
+        $deadline = $this->confirmationDeadline();
+
+        return $deadline !== null && $deadline->isPast();
     }
 
     public function formattedNumber(): string

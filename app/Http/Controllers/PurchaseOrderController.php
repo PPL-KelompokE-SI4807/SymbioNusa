@@ -35,11 +35,15 @@ class PurchaseOrderController extends Controller
             'rfqContract.listing.category',
             'seller',
             'buyer',
+            'statusHistory',
+            'inspections',
         ]);
 
-        if ($user && $user->role === 'SELLER') {
+        $activeRole = $user?->activeRole();
+
+        if ($user && $activeRole === 'SELLER') {
             $query->where('companies_id_seller', $user->id_company);
-        } elseif ($user && $user->role === 'BUYER') {
+        } elseif ($user && $activeRole === 'BUYER') {
             $query->where('companies_id_buyer', $user->id_company);
         }
 
@@ -148,9 +152,29 @@ class PurchaseOrderController extends Controller
             'seller',
             'buyer',
             'statusHistory.user',
+            'invoice',
+            'inspections',
         ]);
 
         return view('po.show', compact('po'));
+    }
+
+    /**
+     * Menghapus Purchase Order berstatus Draf milik Buyer.
+     */
+    public function destroy(PurchaseOrder $po, Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            abort(401);
+        }
+
+        $this->authorize('delete', $po);
+
+        $poNumber = $po->formattedNumber();
+        $this->poService->deleteDraft($po, $user);
+
+        return redirect()->route('po.index')->with('status', "Draf {$poNumber} berhasil dihapus.");
     }
 
     /**

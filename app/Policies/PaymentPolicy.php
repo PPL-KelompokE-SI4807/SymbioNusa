@@ -93,8 +93,9 @@ class PaymentPolicy
             return false;
         }
 
-        $po = $payment->invoice?->purchaseOrder;
-        if (! $po || $po->companies_id_seller !== $user->id_company) {
+        $invoice = $payment->invoice;
+        $po = $invoice?->purchaseOrder;
+        if (! $invoice || $invoice->status !== 'TERBIT' || ! $po || $po->companies_id_seller !== $user->id_company) {
             return false;
         }
 

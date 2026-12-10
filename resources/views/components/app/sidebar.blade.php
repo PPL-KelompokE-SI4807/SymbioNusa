@@ -47,7 +47,7 @@
             'TRANSAKSI' => [
                 ['label' => 'RFQ Masuk', 'icon' => 'chat', 'route' => 'rfq.index', 'active' => 'rfq.*'],
                 ['label' => 'Purchase Order', 'icon' => 'file', 'route' => 'po.index', 'active' => 'po.*'],
-                ['label' => 'Invoice', 'icon' => 'receipt', 'route' => 'seller.invoices.index', 'active' => ['seller.invoices.*', 'seller.payments.*']],
+                ['label' => 'Invoice', 'icon' => 'receipt', 'route' => 'seller.invoices.manage', 'active' => ['seller.invoices.*', 'seller.payments.*']],
                 ['label' => 'Pengiriman', 'icon' => 'truck', 'route' => 'shipments.index', 'active' => 'shipments.*'],
                 ['label' => 'Sengketa', 'icon' => 'scale', 'route' => null],
             ],
@@ -68,8 +68,8 @@
             'TRANSAKSI' => [
                 ['label' => 'RFQ & Negosiasi', 'icon' => 'chat', 'route' => 'rfq.index', 'active' => 'rfq.*'],
                 ['label' => 'Purchase Order', 'icon' => 'file', 'route' => 'po.index', 'active' => 'po.*'],
-                ['label' => 'Invoice & Pembayaran', 'icon' => 'receipt', 'route' => 'buyer.invoices.index', 'active' => 'buyer.invoices.*'],
-                ['label' => 'Penerimaan Barang', 'icon' => 'truck', 'route' => null],
+                ['label' => 'Invoice & Pembayaran', 'icon' => 'receipt', 'route' => 'buyer.invoices.manage', 'active' => 'buyer.invoices.*'],
+                ['label' => 'Penerimaan Barang', 'icon' => 'truck', 'route' => 'goods-receipts.index', 'active' => 'goods-receipts.*'],
                 ['label' => 'Sengketa', 'icon' => 'scale', 'route' => null],
             ],
             'AKUN' => [
