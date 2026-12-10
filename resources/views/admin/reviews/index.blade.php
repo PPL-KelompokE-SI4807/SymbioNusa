@@ -68,24 +68,27 @@
                         <td class="min-w-40 break-words px-3 py-3">
                             @if (filled($review->komentar) && mb_strlen($review->komentar) > 70)
                                 <details>
-                                    <summary class="cursor-pointer rounded-sm text-primary focus-visible:outline-2 focus-visible:outline-focus-ring">{{ IlluminateSupportStr::limit($review->komentar, 70) }}</summary>
+                                    <summary class="cursor-pointer rounded-sm text-primary focus-visible:outline-2 focus-visible:outline-focus-ring">{{ \Illuminate\Support\Str::limit($review->komentar, 70) }}</summary>
                                     <p class="mt-2">{{ $review->komentar }}</p>
                                 </details>
                             @else
                                 {{ $review->komentar ?: '—' }}
                             @endif
                         </td>
-                        <td class="px-3 py-3">—</td>
+                        <td class="px-3 py-3">
+                            {{ $review->dibuat_pada ? $review->dibuat_pada->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB' : '—' }}
+                        </td>
                         <td class="px-3 py-3" x-data>
                             <x-ui.button variant="text-danger" @click="$refs.confirmation.showModal()">Hapus</x-ui.button>
                             <dialog x-ref="confirmation" aria-labelledby="hapus-ulasan-{{ $review->getKey() }}"
-                                class="m-auto w-full max-w-md rounded-2xl bg-surface p-5 text-on-surface">
+                                aria-describedby="audit-ulasan-{{ $review->getKey() }}"
+                                class="glass-strong fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-lg p-5 text-ink backdrop:bg-ink/60">
                                 <h2 id="hapus-ulasan-{{ $review->getKey() }}" class="card-title">Hapus ulasan {{ $authorName }} untuk {{ $orderNumber }}?</h2>
-                                <p class="my-3 text-body-sm text-on-surface-muted">Penghapusan dan alasannya dicatat di log audit.</p>
+                                <p id="audit-ulasan-{{ $review->getKey() }}" class="my-3 text-body-sm text-meta">Penghapusan dan alasannya dicatat di log audit.</p>
                                 <form method="POST" action="{{ route('admin.reviews.destroy', $review) }}" class="space-y-3">
                                     @csrf
                                     @method('DELETE')
-                                    <x-ui.field :name="'alasan-'.$review->getKey()" label="Alasan penghapusan" :required="true">
+                                    <x-ui.field :for="'alasan-'.$review->getKey()" label="Alasan penghapusan" :required="true">
                                         <x-ui.textarea :id="'alasan-'.$review->getKey()" name="alasan" maxlength="512" required autofocus />
                                     </x-ui.field>
                                     <div class="flex flex-wrap justify-end gap-2">

@@ -8,6 +8,8 @@ use App\Models\PurchaseOrder;
 use App\Models\Review;
 use App\Models\User;
 use App\Services\Review\ReviewModerationService;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -19,6 +21,37 @@ use Tests\TestCase;
 class ReviewModerationTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_admin_can_expand_a_long_review_comment(): void
+    {
+        $this->withoutVite();
+        $admin = User::factory()->admin()->create();
+        $prefix = str_repeat('a', 70);
+        $comment = $prefix.' dan komentar lengkap yang dapat dibuka.';
+        Review::factory()->create(['komentar' => $comment]);
+
+        $this->actingAs($admin)->get(route('admin.reviews.index'))->assertOk()
+            ->assertSee('<summary', false)
+            ->assertSeeInOrder([$prefix.'...</summary>', $comment.'</p>'], false);
+    }
+
+    public function test_admin_sees_the_review_date_in_wib_on_the_correct_row(): void
+    {
+        $this->withoutVite();
+        $admin = User::factory()->admin()->create();
+        $current = Review::factory()->create(['dibuat_pada' => '2026-12-10 14:23:00']);
+        $legacy = Review::factory()->create(['dibuat_pada' => null]);
+
+        $response = $this->actingAs($admin)->get(route('admin.reviews.index'))->assertOk();
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+
+        foreach ([[$current, '10/12/2026 14:23 WIB'], [$legacy, '—']] as [$review, $expected]) {
+            $order = $review->purchaseOrder->formattedNumber();
+            $this->assertSame($expected, $xpath->evaluate('normalize-space(//tr[th[normalize-space()="'.$order.'"]]/td[5])'));
+        }
+    }
 
     public function test_review_submission_is_rejected_even_after_the_review_is_moderated(): void
     {
