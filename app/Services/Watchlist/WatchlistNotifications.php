@@ -30,7 +30,11 @@ class WatchlistNotifications
                     .(empty($payload['lokasi']) ? '' : ' ('.$payload['lokasi'].')'),
                 MatchWatchlists::DEMAND_MATCH => 'Kebutuhan baru cocok: '.($payload['kategori'] ?? 'Kebutuhan material')
                     .(isset($payload['volume_kg']) ? ' · '.Format::kg($payload['volume_kg']) : ''),
+                default => null,
             };
+            if ($title === null) {
+                continue;
+            }
 
             $alerts[] = [
                 'id' => (int) $notification->id_notification,

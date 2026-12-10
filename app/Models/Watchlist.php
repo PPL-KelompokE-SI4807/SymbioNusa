@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int $users_id_user
+ * @property array<string, mixed>|null $kriteria
+ * @property bool|null $aktif
+ */
 class Watchlist extends Model
 {
     /** @use HasFactory<WatchlistFactory> */
