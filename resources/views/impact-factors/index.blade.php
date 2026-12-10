@@ -27,7 +27,11 @@
 
 @section('content')
 <x-app.kaca>
-    <x-ui.page-header title="Parameter Dampak & Faktor Emisi" subtitle="Riwayat versi faktor emisi dan referensi biaya per kategori material." />
+    <x-ui.page-header title="Parameter Dampak & Faktor Emisi" subtitle="Riwayat versi faktor emisi dan referensi biaya per kategori material.">
+        <x-slot:actions>
+            <x-ui.button :href="route('admin.impact-factors.create')" size="lg">Versi Baru</x-ui.button>
+        </x-slot:actions>
+    </x-ui.page-header>
 
     <x-ui.card :padding="false">
         <form method="GET" action="{{ route('admin.impact-factors.index') }}" class="grid gap-3 px-4 pt-4 pb-5 sm:flex sm:flex-wrap sm:items-end sm:px-5" aria-label="Filter versi faktor emisi">

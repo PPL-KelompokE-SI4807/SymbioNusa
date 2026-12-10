@@ -59,6 +59,8 @@ Route::middleware(['auth'])->group(function () {
 
     Route::prefix('admin/parameter-dampak')->name('admin.impact-factors.')->group(function () {
         Route::get('/', [ImpactFactorController::class, 'index'])->name('index');
+        Route::get('/versi-baru', [ImpactFactorController::class, 'create'])->name('create');
+        Route::post('/', [ImpactFactorController::class, 'store'])->name('store');
     });
 
     // PBI-01 (SYM-5): Registri Inspector & Sertifikasi Kompetensi

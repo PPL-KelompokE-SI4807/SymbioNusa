@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreImpactFactorRequest;
 use App\Models\ImpactFactor;
 use App\Services\ImpactFactor\ImpactFactorList;
+use App\Services\ImpactFactor\ImpactFactorService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
@@ -23,5 +26,20 @@ class ImpactFactorController extends Controller
             'selectedCategory' => $selectedCategory,
             'selectedStatus' => $selectedStatus,
         ]);
+    }
+
+    public function create(): View
+    {
+        Gate::authorize('create', ImpactFactor::class);
+
+        return view('impact-factors.create');
+    }
+
+    public function store(StoreImpactFactorRequest $request, ImpactFactorService $service): RedirectResponse
+    {
+        $factor = $service->create($request->validated());
+
+        return redirect()->route('admin.impact-factors.index', ['kategori' => $factor->categories_id_categories])
+            ->with('success', 'Versi v'.$factor->versi.' disimpan sebagai Nonaktif.');
     }
 }
