@@ -55,7 +55,7 @@
                                         <label class="cursor-pointer">
                                             <input class="peer sr-only" type="radio" name="{{ $field }}" value="{{ $rating }}"
                                                    x-model.number="ratings.{{ $field }}" @checked($initialRatings[$field] === $rating) required>
-                                            <span class="grid size-10 place-items-center rounded-sm border border-line bg-field text-xl peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring"
+                                            <span class="grid size-11 place-items-center rounded-sm border border-line bg-field text-xl peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring"
                                                   :class="ratings.{{ $field }} >= {{ $rating }} ? 'text-accent-text' : 'text-meta'"
                                                   x-text="ratings.{{ $field }} >= {{ $rating }} ? '★' : '☆'" aria-hidden="true">{{ $initialRatings[$field] >= $rating ? '★' : '☆' }}</span>
                                             <span class="sr-only">{{ $rating }} dari 5</span>
