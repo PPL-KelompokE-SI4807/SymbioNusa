@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CompanyVerificationController;
 use App\Http\Controllers\Admin\InspectionAssignmentController;
 use App\Http\Controllers\Admin\ListingModerationController;
+use App\Http\Controllers\Admin\ReviewModerationController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CompanyController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\InspectorProfileController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\RfqController;
 use App\Http\Controllers\Seller\ListingController;
 use App\Http\Controllers\ShipmentController;
@@ -181,6 +183,19 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('admin/moderasi-listing')->name('admin.listings.')->group(function () {
         Route::get('/', [ListingModerationController::class, 'index'])->name('index');
         Route::post('/{listing}/turunkan', [ListingModerationController::class, 'archive'])->name('archive');
+    });
+
+    Route::prefix('admin/moderasi-ulasan')->name('admin.reviews.')->group(function () {
+        Route::get('/', [ReviewModerationController::class, 'index'])->name('index');
+        Route::delete('/{review}', [ReviewModerationController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::name('reviews.')->group(function () {
+        Route::get('/ulasan', [ReviewController::class, 'index'])->name('index');
+        Route::get('/ulasan/{review}', [ReviewController::class, 'show'])->name('show');
+        Route::put('/ulasan/{review}', [ReviewController::class, 'update'])->name('update');
+        Route::get('/po/{purchaseOrder}/ulasan', [ReviewController::class, 'create'])->name('create');
+        Route::post('/po/{purchaseOrder}/ulasan', [ReviewController::class, 'store'])->name('store');
     });
 
     // PBI-11 (SYM-15): Pengiriman & Manifes Angkut (Seller mengelola; Buyer, Admin, Inspector melihat)
