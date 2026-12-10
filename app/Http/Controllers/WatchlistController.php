@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\WatchlistRequest;
 use App\Models\Category;
+use App\Models\User;
 use App\Models\Watchlist;
+use App\Services\Watchlist\WatchlistNotifications;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -12,19 +14,35 @@ use Illuminate\View\View;
 
 class WatchlistController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, WatchlistNotifications $notifications): View
     {
         Gate::authorize('viewAny', Watchlist::class);
 
+        /** @var User $user */
+        $user = $request->user();
         $watchlists = Watchlist::query()
-            ->where('users_id_user', $request->user()->getAuthIdentifier())
+            ->where('users_id_user', $user->id_user)
             ->orderByDesc('id_watchlist');
 
         return view('watchlists.index', [
+            ...$notifications->summary($user),
             'watchlists' => $watchlists->paginate(15),
             'activeCount' => (clone $watchlists)->reorder()->where('aktif', true)->count(),
             'categories' => Category::query()->pluck('nama', 'id_categories'),
         ]);
+    }
+
+    public function readNotification(Request $request, int $notification, WatchlistNotifications $notifications): RedirectResponse
+    {
+        Gate::authorize('viewAny', Watchlist::class);
+
+        /** @var User $user */
+        $user = $request->user();
+        $target = $notifications->read($user, $notification);
+
+        return $target !== null
+            ? redirect()->to($target)
+            : to_route('watchlists.index');
     }
 
     public function create(): View

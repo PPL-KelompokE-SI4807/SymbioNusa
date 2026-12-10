@@ -31,6 +31,9 @@ Route::get('/', function () {
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
+    Route::post('/daftar-pantau/notifikasi/{notification}/baca', [WatchlistController::class, 'readNotification'])
+        ->whereNumber('notification')->name('watchlists.notifications.read');
+
     Route::resource('daftar-pantau', WatchlistController::class)
         ->parameters(['daftar-pantau' => 'watchlist'])
         ->names('watchlists')
