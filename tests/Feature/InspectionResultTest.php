@@ -14,10 +14,12 @@ use App\Models\Listing;
 use App\Models\PurchaseOrder;
 use App\Models\RfqContract;
 use App\Models\User;
+use App\Services\Inspector\InspectionEvaluator;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -353,5 +355,91 @@ class InspectionResultTest extends TestCase
         $adminDetailResponse->assertSee('Lolos');
         $adminDetailResponse->assertSee(route('inspector.reports.show', $this->inspection));
         $adminDetailResponse->assertSee('Lihat Laporan Mutu');
+    }
+
+    public function test_simpan_dan_finalisasi_ditolak_bila_status_po_bukan_dikonfirmasi_atau_inspeksi(): void
+    {
+        $this->purchaseOrder->update(['status' => OrderStatus::DIBATALKAN]);
+
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => ['kadar_air' => '4.5', 'warna' => 'Bening'],
+        ])->assertForbidden();
+
+        $this->expectException(ValidationException::class);
+
+        app(InspectionEvaluator::class)->save(
+            inspection: $this->inspection->fresh(),
+            data: [
+                'aksi' => 'final',
+                'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+                'nilai' => ['kadar_air' => '4.5', 'warna' => 'Bening'],
+            ],
+            files: [],
+            inspector: $this->inspector
+        );
+    }
+
+    public function test_lampiran_lama_dihapus_saat_diganti_dan_lampiran_baru_dibersihkan_saat_validasi_gagal(): void
+    {
+        Storage::fake('local');
+
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => ['kadar_air' => '4.5', 'warna' => 'Bening'],
+            'lampiran' => UploadedFile::fake()->create('utama-v1.pdf', 100, 'application/pdf'),
+            'lampiran_param' => [
+                'kadar_air' => UploadedFile::fake()->create('param-v1.pdf', 80, 'application/pdf'),
+            ],
+        ])->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $resultV1 = InspectionResult::where('inspections_id_inspection', $this->inspection->id_inspection)->firstOrFail();
+        $oldMainPath = $resultV1->lampiran_url;
+        $oldParamPath = $resultV1->parameter_uji['items'][0]['lampiran_url'] ?? null;
+
+        $this->assertIsString($oldMainPath);
+        $this->assertIsString($oldParamPath);
+        Storage::disk('local')->assertExists($oldMainPath);
+        Storage::disk('local')->assertExists($oldParamPath);
+
+        // Ganti lampiran utama dan lampiran parameter: berkas v1 harus terhapus
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::LAB->value,
+            'nilai' => ['kadar_air' => '4.3', 'warna' => 'Bening'],
+            'lampiran' => UploadedFile::fake()->create('utama-v2.pdf', 100, 'application/pdf'),
+            'lampiran_param' => [
+                'kadar_air' => UploadedFile::fake()->create('param-v2.pdf', 80, 'application/pdf'),
+            ],
+        ])->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $resultV2 = $resultV1->fresh();
+        $newMainPath = $resultV2->lampiran_url;
+        $newParamPath = $resultV2->parameter_uji['items'][0]['lampiran_url'] ?? null;
+
+        $this->assertNotSame($oldMainPath, $newMainPath);
+        $this->assertNotSame($oldParamPath, $newParamPath);
+        Storage::disk('local')->assertMissing($oldMainPath);
+        Storage::disk('local')->assertMissing($oldParamPath);
+        Storage::disk('local')->assertExists($newMainPath);
+        Storage::disk('local')->assertExists($newParamPath);
+
+        // Kirim finalisasi dengan parameter wajib Warna kosong + lampiran baru: transaksi gagal & file baru dibersihkan
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'final',
+            'sumber_bukti' => InspectionEvidenceSource::LAB->value,
+            'nilai' => ['kadar_air' => '4.3', 'warna' => ''],
+            'lampiran' => UploadedFile::fake()->create('utama-gagal.pdf', 100, 'application/pdf'),
+            'lampiran_param' => [
+                'kadar_air' => UploadedFile::fake()->create('param-gagal.pdf', 80, 'application/pdf'),
+            ],
+        ])->assertSessionHasErrors(['nilai']);
+
+        $filesInFolder = Storage::disk('local')->files("inspections/{$this->inspection->id_inspection}");
+        $this->assertCount(2, $filesInFolder);
+        Storage::disk('local')->assertExists($newMainPath);
+        Storage::disk('local')->assertExists($newParamPath);
     }
 }

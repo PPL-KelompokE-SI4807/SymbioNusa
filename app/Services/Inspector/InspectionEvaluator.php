@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * InspectionEvaluator (PBI-19 / SYM-23)
@@ -272,201 +273,277 @@ class InspectionEvaluator
     public function save(Inspection $inspection, array $data, array $files, User $inspector): InspectionResult
     {
         $isFinal = ($data['aksi'] ?? 'draf') === 'final';
+        /** @var list<string> $newlyStoredPaths */
+        $newlyStoredPaths = [];
+        /** @var list<string> $replacedPaths */
+        $replacedPaths = [];
 
-        return DB::transaction(function () use ($inspection, $data, $files, $inspector, $isFinal): InspectionResult {
-            /** @var Inspection $lockedInspection */
-            $lockedInspection = Inspection::query()
-                ->lockForUpdate()
-                ->findOrFail($inspection->id_inspection);
+        try {
+            $savedResult = DB::transaction(function () use (
+                $inspection,
+                $data,
+                $files,
+                $inspector,
+                $isFinal,
+                &$newlyStoredPaths,
+                &$replacedPaths
+            ): InspectionResult {
+                /** @var Inspection $lockedInspection */
+                $lockedInspection = Inspection::query()
+                    ->lockForUpdate()
+                    ->findOrFail($inspection->id_inspection);
 
-            $lockedInspection->loadMissing([
-                'purchaseOrder.rfqContract.listing.category',
-                'result',
-            ]);
-
-            /** @var PurchaseOrder $lockedOrder */
-            $lockedOrder = PurchaseOrder::query()
-                ->lockForUpdate()
-                ->findOrFail($lockedInspection->purchase_orders_id_purchase_order);
-
-            $existing = $lockedInspection->result;
-            if ($existing !== null && $existing->isFinal()) {
-                throw ValidationException::withMessages([
-                    'aksi' => ['Laporan hasil verifikasi mutu sudah difinalisasi dan tidak dapat diubah lagi.'],
+                $lockedInspection->loadMissing([
+                    'purchaseOrder.rfqContract.listing.category',
+                    'result',
                 ]);
-            }
 
-            if ($lockedInspection->status === Inspection::STATUS_DIBATALKAN) {
-                throw ValidationException::withMessages([
-                    'aksi' => ['Penugasan inspeksi ini telah dibatalkan.'],
-                ]);
-            }
+                /** @var PurchaseOrder $lockedOrder */
+                $lockedOrder = PurchaseOrder::query()
+                    ->lockForUpdate()
+                    ->findOrFail($lockedInspection->purchase_orders_id_purchase_order);
 
-            $baseRows = $this->buildParameterRows($lockedInspection);
-            $submittedValues = is_array($data['nilai'] ?? null) ? $data['nilai'] : [];
-            $submittedSources = is_array($data['sumber_bukti_param'] ?? null) ? $data['sumber_bukti_param'] : [];
-            $paramFiles = is_array($files['lampiran_param'] ?? null) ? $files['lampiran_param'] : [];
-
-            $mainEvidence = isset($data['sumber_bukti']) && is_string($data['sumber_bukti']) && $data['sumber_bukti'] !== ''
-                ? InspectionEvidenceSource::from($data['sumber_bukti'])
-                : (($existing !== null && $existing->sumber_bukti !== null)
-                    ? $existing->sumber_bukti
-                    : ($lockedInspection->mode_verifikasi === Inspection::MODE_LAPANGAN
-                        ? InspectionEvidenceSource::LAPANGAN
-                        : InspectionEvidenceSource::FOTO));
-
-            $evaluatedRows = [];
-            $unfilledRequired = [];
-            $kadarAirActual = null;
-            $kadarAirMaks = null;
-            $firstParamAttachment = null;
-
-            foreach ($baseRows as $row) {
-                $key = $row['key'];
-                $rawValue = array_key_exists($key, $submittedValues)
-                    ? trim((string) $submittedValues[$key])
-                    : ($row['nilai'] ?? '');
-
-                if ($row['tipe'] === 'number' && $rawValue !== '' && ! is_numeric($rawValue)) {
+                $existing = $lockedInspection->result;
+                if ($existing !== null && $existing->isFinal()) {
                     throw ValidationException::withMessages([
-                        "nilai.{$key}" => ["Nilai parameter {$row['nama']} harus berupa angka yang valid."],
+                        'aksi' => ['Laporan hasil verifikasi mutu sudah difinalisasi dan tidak dapat diubah lagi.'],
                     ]);
                 }
 
-                $rowEvidence = isset($submittedSources[$key]) && is_string($submittedSources[$key]) && $submittedSources[$key] !== ''
-                    ? $submittedSources[$key]
-                    : $mainEvidence->value;
+                if ($lockedInspection->status === Inspection::STATUS_DIBATALKAN) {
+                    throw ValidationException::withMessages([
+                        'aksi' => ['Penugasan inspeksi ini telah dibatalkan.'],
+                    ]);
+                }
 
-                $rowAttachment = $row['lampiran_url'];
-                if (isset($paramFiles[$key]) && $paramFiles[$key] instanceof UploadedFile) {
-                    $rowAttachment = Storage::disk('local')->putFile(
-                        "inspections/{$lockedInspection->id_inspection}",
-                        $paramFiles[$key]
-                    );
-                    if ($firstParamAttachment === null && is_string($rowAttachment)) {
-                        $firstParamAttachment = $rowAttachment;
+                if (! in_array($lockedOrder->status, [OrderStatus::DIKONFIRMASI, OrderStatus::INSPEKSI], true)) {
+                    throw ValidationException::withMessages([
+                        'aksi' => ['Status Purchase Order saat ini tidak memungkinkan penyusunan atau finalisasi laporan mutu.'],
+                    ]);
+                }
+
+                $baseRows = $this->buildParameterRows($lockedInspection);
+                $submittedValues = is_array($data['nilai'] ?? null) ? $data['nilai'] : [];
+                $submittedSources = is_array($data['sumber_bukti_param'] ?? null) ? $data['sumber_bukti_param'] : [];
+                $paramFiles = is_array($files['lampiran_param'] ?? null) ? $files['lampiran_param'] : [];
+
+                $mainEvidence = isset($data['sumber_bukti']) && is_string($data['sumber_bukti']) && $data['sumber_bukti'] !== ''
+                    ? InspectionEvidenceSource::from($data['sumber_bukti'])
+                    : (($existing !== null && $existing->sumber_bukti !== null)
+                        ? $existing->sumber_bukti
+                        : ($lockedInspection->mode_verifikasi === Inspection::MODE_LAPANGAN
+                            ? InspectionEvidenceSource::LAPANGAN
+                            : InspectionEvidenceSource::FOTO));
+
+                $evaluatedRows = [];
+                $unfilledRequired = [];
+                $kadarAirActual = null;
+                $kadarAirMaks = null;
+                $firstParamAttachment = null;
+
+                foreach ($baseRows as $row) {
+                    $key = $row['key'];
+                    $rawValue = array_key_exists($key, $submittedValues)
+                        ? trim((string) $submittedValues[$key])
+                        : ($row['nilai'] ?? '');
+
+                    if ($row['tipe'] === 'number' && $rawValue !== '' && ! is_numeric($rawValue)) {
+                        throw ValidationException::withMessages([
+                            "nilai.{$key}" => ["Nilai parameter {$row['nama']} harus berupa angka yang valid."],
+                        ]);
                     }
+
+                    $rowEvidence = isset($submittedSources[$key]) && is_string($submittedSources[$key]) && $submittedSources[$key] !== ''
+                        ? $submittedSources[$key]
+                        : $mainEvidence->value;
+
+                    $rowAttachment = $row['lampiran_url'];
+                    if (isset($paramFiles[$key]) && $paramFiles[$key] instanceof UploadedFile) {
+                        $uploadedParamPath = Storage::disk('local')->putFile(
+                            "inspections/{$lockedInspection->id_inspection}",
+                            $paramFiles[$key]
+                        );
+                        if (is_string($uploadedParamPath)) {
+                            $newlyStoredPaths[] = $uploadedParamPath;
+                            if (is_string($rowAttachment) && $rowAttachment !== '') {
+                                $replacedPaths[] = $rowAttachment;
+                            }
+                            $rowAttachment = $uploadedParamPath;
+                            if ($firstParamAttachment === null) {
+                                $firstParamAttachment = $rowAttachment;
+                            }
+                        }
+                    }
+
+                    $evalStatus = $this->evaluateSingleParameter($row, $rawValue !== '' ? $rawValue : null);
+                    [$statusLabel, $statusBadge] = $this->parameterStatusMeta($evalStatus);
+
+                    if ($isFinal && $row['wajib'] && $evalStatus === 'BELUM_DIISI') {
+                        $unfilledRequired[] = $row['nama'];
+                    }
+
+                    if ($key === 'kadar_air' && $rawValue !== '' && is_numeric($rawValue)) {
+                        $kadarAirActual = round((float) $rawValue, 2);
+                        $kadarAirMaks = $row['maks'];
+                    }
+
+                    $evaluatedRows[] = [
+                        'key' => $key,
+                        'nama' => $row['nama'],
+                        'tipe' => $row['tipe'],
+                        'satuan' => $row['satuan'],
+                        'wajib' => $row['wajib'],
+                        'pilihan' => $row['pilihan'],
+                        'min' => $row['min'],
+                        'maks' => $row['maks'],
+                        'ambang_label' => $row['ambang_label'],
+                        'nilai_dijanjikan' => $row['nilai_dijanjikan'],
+                        'nilai' => $rawValue !== '' ? $rawValue : null,
+                        'sumber_bukti' => $rowEvidence,
+                        'lampiran_url' => $rowAttachment,
+                        'status' => $evalStatus,
+                        'status_label' => $statusLabel,
+                        'status_badge' => $statusBadge,
+                    ];
                 }
 
-                $evalStatus = $this->evaluateSingleParameter($row, $rawValue !== '' ? $rawValue : null);
-                [$statusLabel, $statusBadge] = $this->parameterStatusMeta($evalStatus);
-
-                if ($isFinal && $row['wajib'] && $evalStatus === 'BELUM_DIISI') {
-                    $unfilledRequired[] = $row['nama'];
+                if ($isFinal && $unfilledRequired !== []) {
+                    throw ValidationException::withMessages([
+                        'nilai' => ['Semua parameter wajib harus diisi sebelum finalisasi: '.implode(', ', $unfilledRequired).'.'],
+                    ]);
                 }
 
-                if ($key === 'kadar_air' && $rawValue !== '' && is_numeric($rawValue)) {
-                    $kadarAirActual = round((float) $rawValue, 2);
-                    $kadarAirMaks = $row['maks'];
+                $summary = $this->summarizeAssessment($evaluatedRows);
+
+                if ($isFinal && $summary['filled'] === 0) {
+                    throw ValidationException::withMessages([
+                        'nilai' => ['Minimal satu parameter pemeriksaan harus diisi sebelum laporan difinalisasi.'],
+                    ]);
                 }
 
-                $evaluatedRows[] = [
-                    'key' => $key,
-                    'nama' => $row['nama'],
-                    'tipe' => $row['tipe'],
-                    'satuan' => $row['satuan'],
-                    'wajib' => $row['wajib'],
-                    'pilihan' => $row['pilihan'],
-                    'min' => $row['min'],
-                    'maks' => $row['maks'],
-                    'ambang_label' => $row['ambang_label'],
-                    'nilai_dijanjikan' => $row['nilai_dijanjikan'],
-                    'nilai' => $rawValue !== '' ? $rawValue : null,
-                    'sumber_bukti' => $rowEvidence,
-                    'lampiran_url' => $rowAttachment,
-                    'status' => $evalStatus,
-                    'status_label' => $statusLabel,
-                    'status_badge' => $statusBadge,
+                $mainAttachmentPath = $existing?->lampiran_url;
+                if (isset($files['lampiran']) && $files['lampiran'] instanceof UploadedFile) {
+                    $uploadedMainPath = Storage::disk('local')->putFile(
+                        "inspections/{$lockedInspection->id_inspection}",
+                        $files['lampiran']
+                    );
+                    if (is_string($uploadedMainPath)) {
+                        $newlyStoredPaths[] = $uploadedMainPath;
+                        if (is_string($mainAttachmentPath) && $mainAttachmentPath !== '') {
+                            $replacedPaths[] = $mainAttachmentPath;
+                        }
+                        $mainAttachmentPath = $uploadedMainPath;
+                    }
+                } elseif ($mainAttachmentPath === null && is_string($firstParamAttachment)) {
+                    $mainAttachmentPath = $firstParamAttachment;
+                }
+
+                $ringkasan = isset($data['ringkasan']) ? trim((string) $data['ringkasan']) : '';
+                $ringkasanValue = $ringkasan !== '' ? $ringkasan : null;
+
+                $parameterPayload = [
+                    'items' => $evaluatedRows,
+                    'ringkasan' => $ringkasanValue,
+                    'catatan' => $ringkasanValue,
+                    'penilaian_otomatis' => $summary['code'],
                 ];
-            }
 
-            if ($isFinal && $unfilledRequired !== []) {
-                throw ValidationException::withMessages([
-                    'nilai' => ['Semua parameter wajib harus diisi sebelum finalisasi: '.implode(', ', $unfilledRequired).'.'],
-                ]);
-            }
+                if ($kadarAirActual !== null) {
+                    $parameterPayload['kadar_air_persen'] = $kadarAirActual;
+                    $parameterPayload['kadar_air_maks_persen'] = $kadarAirMaks;
+                }
 
-            $summary = $this->summarizeAssessment($evaluatedRows);
+                $finalOutcome = null;
+                if ($isFinal) {
+                    $finalOutcome = $summary['failed'] > 0
+                        ? InspectionOutcome::GAGAL
+                        : InspectionOutcome::LULUS;
+                }
 
-            if ($isFinal && $summary['filled'] === 0) {
-                throw ValidationException::withMessages([
-                    'nilai' => ['Minimal satu parameter pemeriksaan harus diisi sebelum laporan difinalisasi.'],
-                ]);
-            }
-
-            $mainAttachmentPath = $existing?->lampiran_url;
-            if (isset($files['lampiran']) && $files['lampiran'] instanceof UploadedFile) {
-                $mainAttachmentPath = Storage::disk('local')->putFile(
-                    "inspections/{$lockedInspection->id_inspection}",
-                    $files['lampiran']
+                $result = InspectionResult::updateOrCreate(
+                    ['inspections_id_inspection' => $lockedInspection->id_inspection],
+                    [
+                        'parameter_uji' => $parameterPayload,
+                        'sumber_bukti' => $mainEvidence,
+                        'hasil' => $finalOutcome,
+                        'lampiran_url' => $mainAttachmentPath,
+                        'status' => $isFinal ? InspectionResultStatus::FINAL : InspectionResultStatus::DRAF,
+                    ]
                 );
-            } elseif ($mainAttachmentPath === null && is_string($firstParamAttachment)) {
-                $mainAttachmentPath = $firstParamAttachment;
-            }
 
-            $ringkasan = isset($data['ringkasan']) ? trim((string) $data['ringkasan']) : '';
-            $ringkasanValue = $ringkasan !== '' ? $ringkasan : null;
+                if ($isFinal) {
+                    $lockedInspection->update(['status' => Inspection::STATUS_SELESAI]);
 
-            $parameterPayload = [
-                'items' => $evaluatedRows,
-                'ringkasan' => $ringkasanValue,
-                'catatan' => $ringkasanValue,
-                'penilaian_otomatis' => $summary['code'],
-            ];
+                    if ($lockedOrder->status === OrderStatus::DIKONFIRMASI) {
+                        OrderStateMachine::transition(
+                            po: $lockedOrder,
+                            target: OrderStatus::INSPEKSI,
+                            actor: $inspector,
+                            reason: 'Inspeksi mutu dimulai saat penyusunan laporan verifikasi'
+                        );
+                    }
 
-            if ($kadarAirActual !== null) {
-                $parameterPayload['kadar_air_persen'] = $kadarAirActual;
-                $parameterPayload['kadar_air_maks_persen'] = $kadarAirMaks;
-            }
+                    $targetOrderStatus = $finalOutcome === InspectionOutcome::LULUS
+                        ? OrderStatus::LOLOS_INSPEKSI
+                        : OrderStatus::GAGAL_INSPEKSI;
 
-            $finalOutcome = null;
-            if ($isFinal) {
-                $finalOutcome = $summary['failed'] > 0
-                    ? InspectionOutcome::GAGAL
-                    : InspectionOutcome::LULUS;
-            }
-
-            $result = InspectionResult::updateOrCreate(
-                ['inspections_id_inspection' => $lockedInspection->id_inspection],
-                [
-                    'parameter_uji' => $parameterPayload,
-                    'sumber_bukti' => $mainEvidence,
-                    'hasil' => $finalOutcome,
-                    'lampiran_url' => $mainAttachmentPath,
-                    'status' => $isFinal ? InspectionResultStatus::FINAL : InspectionResultStatus::DRAF,
-                ]
-            );
-
-            if ($isFinal) {
-                $lockedInspection->update(['status' => Inspection::STATUS_SELESAI]);
-
-                if ($lockedOrder->status === OrderStatus::DIKONFIRMASI) {
                     OrderStateMachine::transition(
                         po: $lockedOrder,
-                        target: OrderStatus::INSPEKSI,
+                        target: $targetOrderStatus,
                         actor: $inspector,
-                        reason: 'Inspeksi mutu dimulai saat penyusunan laporan verifikasi'
+                        reason: "Laporan hasil verifikasi mutu {$result->formattedNumber()} difinalisasi: {$finalOutcome->label()}"
                     );
+
+                    $this->sendFinalizationNotifications($lockedOrder, $lockedInspection, $result, $finalOutcome);
+                } elseif ($lockedInspection->status === Inspection::STATUS_DITUGASKAN) {
+                    $lockedInspection->update(['status' => Inspection::STATUS_DIPROSES]);
                 }
 
-                $targetOrderStatus = $finalOutcome === InspectionOutcome::LULUS
-                    ? OrderStatus::LOLOS_INSPEKSI
-                    : OrderStatus::GAGAL_INSPEKSI;
+                return $result->fresh(['inspection.purchaseOrder']) ?? $result;
+            });
+        } catch (Throwable $e) {
+            $this->deleteLocalFiles($newlyStoredPaths);
 
-                OrderStateMachine::transition(
-                    po: $lockedOrder,
-                    target: $targetOrderStatus,
-                    actor: $inspector,
-                    reason: "Laporan hasil verifikasi mutu {$result->formattedNumber()} difinalisasi: {$finalOutcome->label()}"
-                );
+            throw $e;
+        }
 
-                $this->sendFinalizationNotifications($lockedOrder, $lockedInspection, $result, $finalOutcome);
-            } elseif ($lockedInspection->status === Inspection::STATUS_DITUGASKAN) {
-                $lockedInspection->update(['status' => Inspection::STATUS_DIPROSES]);
+        $activePaths = $this->collectResultAttachmentPaths($savedResult);
+        $obsoletePaths = array_values(array_diff(array_unique($replacedPaths), $activePaths));
+        $this->deleteLocalFiles($obsoletePaths);
+
+        return $savedResult;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function collectResultAttachmentPaths(InspectionResult $result): array
+    {
+        $paths = [];
+        if (is_string($result->lampiran_url) && $result->lampiran_url !== '') {
+            $paths[] = $result->lampiran_url;
+        }
+
+        $items = is_array($result->parameter_uji['items'] ?? null) ? $result->parameter_uji['items'] : [];
+        foreach ($items as $item) {
+            if (is_array($item) && is_string($item['lampiran_url'] ?? null) && $item['lampiran_url'] !== '') {
+                $paths[] = $item['lampiran_url'];
             }
+        }
 
-            return $result->fresh(['inspection.purchaseOrder']) ?? $result;
-        });
+        return array_values(array_unique($paths));
+    }
+
+    /**
+     * @param  list<string>  $paths
+     */
+    private function deleteLocalFiles(array $paths): void
+    {
+        foreach (array_unique($paths) as $path) {
+            if ($path !== '' && Storage::disk('local')->exists($path)) {
+                Storage::disk('local')->delete($path);
+            }
+        }
     }
 
     /**

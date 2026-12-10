@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\OrderStatus;
 use App\Models\Inspection;
 use App\Models\InspectionResult;
 use App\Models\User;
@@ -85,6 +86,10 @@ class InspectionResultPolicy
         }
 
         if ($inspection->status === Inspection::STATUS_DIBATALKAN) {
+            return false;
+        }
+
+        if (! in_array($inspection->purchaseOrder?->status, [OrderStatus::DIKONFIRMASI, OrderStatus::INSPEKSI], true)) {
             return false;
         }
 
