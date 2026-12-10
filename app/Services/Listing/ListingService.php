@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Listing;
 use App\Models\ListingAttachment;
 use App\Models\User;
+use App\Services\Watchlist\MatchWatchlists;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -24,6 +25,8 @@ class ListingService
         'FOTO_SAMPEL' => ['foto_sampel', 'listings/photos'],
         'SERTIFIKAT_LAB' => ['sertifikat_lab', 'listings/certificates'],
     ];
+
+    public function __construct(private readonly MatchWatchlists $watchlists) {}
 
     /**
      * @param  array<string, mixed>  $data
@@ -48,6 +51,10 @@ class ListingService
 
             $this->storeAttachments($listing, $files, $data);
 
+            if ($listing->isPublished()) {
+                $this->watchlists->forPublishedListing($listing);
+            }
+
             return $listing->fresh(['attachments', 'category', 'company']) ?? $listing;
         });
     }
@@ -63,6 +70,8 @@ class ListingService
             /** @var Listing $locked */
             $locked = Listing::whereKey($listing->id_listings)->lockForUpdate()->firstOrFail();
 
+            $wasDraft = $locked->status === 'DRAF';
+
             $locked->update([
                 'judul' => $data['judul'],
                 'spesifikasi' => array_key_exists('spesifikasi', $data) ? $data['spesifikasi'] : $locked->spesifikasi,
@@ -77,6 +86,10 @@ class ListingService
             ]);
 
             $this->storeAttachments($locked, $files, $data);
+
+            if ($wasDraft && $locked->isPublished()) {
+                $this->watchlists->forPublishedListing($locked);
+            }
 
             return $locked->fresh(['attachments', 'category', 'company']) ?? $locked;
         });
