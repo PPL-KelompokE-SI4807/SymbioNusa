@@ -2,6 +2,8 @@
 
 namespace App\Services\Watchlist;
 
+use App\Enums\DemandRequestStatus;
+use App\Models\DemandRequest;
 use App\Models\Listing;
 use App\Models\Watchlist;
 use App\Services\Notification\NotificationService;
@@ -11,6 +13,8 @@ class MatchWatchlists
 {
     public const LISTING_MATCH = 'watchlist.listing_cocok';
 
+    public const DEMAND_MATCH = 'watchlist.kebutuhan_cocok';
+
     public function __construct(private readonly NotificationService $notifications) {}
 
     public function forPublishedListing(Listing $listing): void
@@ -19,7 +23,50 @@ class MatchWatchlists
             return;
         }
 
-        DB::transaction(function () use ($listing) {
+        $this->notifyMatches(
+            categoryId: $listing->categories_id_categories,
+            location: $listing->lokasi,
+            volume: $listing->volume_kg,
+            price: $listing->harga_per_kg,
+            type: self::LISTING_MATCH,
+            payload: [
+                'id_listings' => $listing->id_listings,
+                'judul' => $listing->judul,
+                'lokasi' => $listing->lokasi,
+            ],
+        );
+    }
+
+    public function forPublishedDemand(DemandRequest $demand): void
+    {
+        if ($demand->status !== DemandRequestStatus::TERBUKA || $demand->isExpired()) {
+            return;
+        }
+
+        $this->notifyMatches(
+            categoryId: $demand->categories_id_categories,
+            location: $demand->company?->alamat,
+            volume: $demand->volume_kg,
+            price: $demand->harga_maks,
+            type: self::DEMAND_MATCH,
+            payload: [
+                'id_demand_request' => $demand->id_demand_request,
+                'kategori' => $demand->category?->nama,
+                'volume_kg' => $demand->volume_kg,
+            ],
+        );
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function notifyMatches(
+        int $categoryId,
+        ?string $location,
+        string|float|int $volume,
+        string|float|int|null $price,
+        string $type,
+        array $payload,
+    ): void {
+        DB::transaction(function () use ($categoryId, $location, $volume, $price, $type, $payload) {
             $notified = [];
             $watchlists = Watchlist::query()
                 ->where('aktif', true)
@@ -28,34 +75,42 @@ class MatchWatchlists
 
             foreach ($watchlists as $watchlist) {
                 $userId = (int) $watchlist->users_id_user;
-                if (isset($notified[$userId]) || ! $this->matchesListing($watchlist->kriteria ?? [], $listing)) {
+                if (isset($notified[$userId]) || ! $this->matches($watchlist->kriteria ?? [], $categoryId, $location, $volume, $price)) {
                     continue;
                 }
 
-                $this->notifications->send($userId, self::LISTING_MATCH, [
-                    'id_listings' => $listing->id_listings,
-                    'judul' => $listing->judul,
-                    'lokasi' => $listing->lokasi,
-                ]);
+                $this->notifications->send($userId, $type, $payload);
                 $notified[$userId] = true;
             }
         });
     }
 
     /** @param array<string, mixed> $criteria */
-    private function matchesListing(array $criteria, Listing $listing): bool
-    {
+    private function matches(
+        array $criteria,
+        int $categoryId,
+        ?string $location,
+        string|float|int $volume,
+        string|float|int|null $price,
+    ): bool {
         $category = $criteria['kategori'] ?? null;
         $region = trim($criteria['wilayah'] ?? '');
 
-        return ($category === null || (int) $category === $listing->categories_id_categories)
-            && ($region === '' || mb_stripos($listing->lokasi ?? '', $region) !== false)
-            && $this->inRange($listing->volume_kg, $criteria['volume_min'] ?? null, $criteria['volume_max'] ?? null)
-            && $this->inRange($listing->harga_per_kg, $criteria['harga_min'] ?? null, $criteria['harga_max'] ?? null);
+        return ($category === null || (int) $category === $categoryId)
+            && ($region === '' || mb_stripos($location ?? '', $region) !== false)
+            && $this->inRange($volume, $criteria['volume_min'] ?? null, $criteria['volume_max'] ?? null)
+            && $this->inRange($price, $criteria['harga_min'] ?? null, $criteria['harga_max'] ?? null);
     }
 
-    private function inRange(string|float|int $value, string|float|int|null $min, string|float|int|null $max): bool
-    {
+    private function inRange(
+        string|float|int|null $value,
+        string|float|int|null $min,
+        string|float|int|null $max,
+    ): bool {
+        if ($value === null) {
+            return $min === null && $max === null;
+        }
+
         return ($min === null || $value >= $min) && ($max === null || $value <= $max);
     }
 }
