@@ -22,7 +22,7 @@
             'MASTER DATA' => [
                 ['label' => 'Registri Inspector', 'icon' => 'shield', 'route' => 'admin.inspectors.index', 'active' => 'admin.inspectors.*'],
                 ['label' => 'Kategori Material', 'icon' => 'layers', 'route' => 'admin.categories.index', 'active' => 'admin.categories.*'],
-                ['label' => 'Parameter Dampak', 'icon' => 'leaf', 'route' => null],
+                ['label' => 'Parameter Dampak', 'icon' => 'leaf', 'route' => 'admin.impact-factors.index', 'active' => 'admin.impact-factors.*'],
             ],
             'VERIFIKASI & TRANSAKSI' => [
                 ['label' => 'Verifikasi Mitra', 'icon' => 'building', 'route' => 'admin.companies.index', 'active' => 'admin.companies.*'],

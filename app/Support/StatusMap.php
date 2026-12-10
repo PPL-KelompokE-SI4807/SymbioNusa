@@ -10,7 +10,7 @@ namespace App\Support;
  */
 final class StatusMap
 {
-    /** @var array<string, array<string, array{0: string, 1: string}>> */
+    /** @var array<string, array<int|string, array{0: string, 1: string}>> */
     private const MAP = [
         'purchase_orders.status' => [
             'DRAFT' => ['Draf', 'warning'],
@@ -117,6 +117,10 @@ final class StatusMap
         'categories.tingkat_risiko' => [
             'RENDAH' => ['Risiko Rendah', 'neutral'],
             'TINGGI' => ['Risiko Tinggi', 'warning'],
+        ],
+        'impact_factors.aktif' => [
+            '1' => ['Aktif', 'success'],
+            '0' => ['Nonaktif', 'neutral'],
         ],
         // Status turunan (bukan ENUM DDL), lihat App\Enums\InspectorStatus.
         'inspector_profiles.status' => [
