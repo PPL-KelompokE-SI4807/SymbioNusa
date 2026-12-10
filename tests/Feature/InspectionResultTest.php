@@ -320,4 +320,38 @@ class InspectionResultTest extends TestCase
         $this->actingAs($this->outsiderCompanyUser)->get(route('inspector.reports.show', $this->inspection))->assertForbidden();
         $this->actingAs($this->outsiderCompanyUser)->get(route('inspector.reports.download', $this->inspection))->assertForbidden();
     }
+
+    public function test_tautan_dan_status_laporan_mutu_tampil_di_tugas_inspector_dan_detail_admin(): void
+    {
+        $cancelledInspection = Inspection::factory()->dibatalkan()->create([
+            'purchase_orders_id_purchase_order' => $this->purchaseOrder->id_purchase_order,
+            'users_id_user' => $this->inspector->id_user,
+        ]);
+
+        // Inspector melihat tombol Isi Laporan untuk tugas aktif, tetapi tidak untuk yang dibatalkan
+        $tasksResponse = $this->actingAs($this->inspector)->get(route('inspector.tasks.index'));
+        $tasksResponse->assertOk();
+        $tasksResponse->assertSee(route('inspector.reports.show', $this->inspection));
+        $tasksResponse->assertSee('Isi Laporan');
+        $tasksResponse->assertDontSee(route('inspector.reports.show', $cancelledInspection));
+
+        // Setelah difinalisasi, tugas inspector & detail penugasan admin menampilkan status Final/Lolos dan tautan lihat laporan
+        InspectionResult::factory()->lulus()->create([
+            'inspections_id_inspection' => $this->inspection->id_inspection,
+        ]);
+
+        $updatedTasksResponse = $this->actingAs($this->inspector)->get(route('inspector.tasks.index'));
+        $updatedTasksResponse->assertOk();
+        $updatedTasksResponse->assertSee('Final');
+        $updatedTasksResponse->assertSee('Lolos');
+        $updatedTasksResponse->assertSee('Lihat Laporan');
+
+        $adminDetailResponse = $this->actingAs($this->admin)->get(route('admin.inspections.show', $this->inspection));
+        $adminDetailResponse->assertOk();
+        $adminDetailResponse->assertSee('Laporan Verifikasi Mutu');
+        $adminDetailResponse->assertSee('Final');
+        $adminDetailResponse->assertSee('Lolos');
+        $adminDetailResponse->assertSee(route('inspector.reports.show', $this->inspection));
+        $adminDetailResponse->assertSee('Lihat Laporan Mutu');
+    }
 }
