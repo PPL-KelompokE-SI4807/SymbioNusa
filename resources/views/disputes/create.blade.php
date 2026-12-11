@@ -25,7 +25,7 @@
         <x-ui.card class="max-w-2xl" data-rise style="--i: 0">
             <div class="grid place-items-center rounded-[16px] border border-dashed border-line-strong px-4 py-12 text-center">
                 <p class="text-[16px] font-bold">Belum ada Purchase Order yang dapat disengketakan</p>
-                <p class="mt-1 max-w-md text-body-md text-on-surface-muted">Tiket hanya dapat dibuka untuk PO aktif setelah konfirmasi atau PO Selesai dalam batas 3 hari sejak penerimaan barang dan belum memiliki tiket sengketa aktif.</p>
+                <p class="mt-1 max-w-md text-body-md text-on-surface-muted">Tiket hanya dapat dibuka untuk PO yang sudah memiliki catatan penerimaan barang (berstatus Diterima atau Selesai) dalam batas 3 hari kalender dan belum memiliki tiket sengketa aktif.</p>
                 <x-ui.button variant="secondary" :href="route('disputes.index')" class="mt-4">Kembali ke Sengketa &amp; Klaim</x-ui.button>
             </div>
         </x-ui.card>
@@ -41,11 +41,11 @@
         @endif
 
         <div class="dash-grid grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <x-ui.card title="Formulir Sengketa &amp; Klaim" class="lg:col-span-8" data-rise style="--i: 0">
+            <x-ui.card title="Formulir Sengketa & Klaim" class="min-w-0 lg:col-span-8" data-rise style="--i: 0">
                 <form method="POST" action="{{ route('disputes.store') }}" enctype="multipart/form-data" class="space-y-5">
                     @csrf
 
-                    <x-ui.field label="Purchase Order terkait" for="purchase_orders_id_purchase_order" name="purchase_orders_id_purchase_order" helper="Hanya menampilkan PO milik perusahaan Anda yang belum memiliki tiket sengketa aktif." required>
+                    <x-ui.field label="Purchase Order terkait" for="purchase_orders_id_purchase_order" name="purchase_orders_id_purchase_order" helper="Hanya menampilkan PO milik perusahaan Anda yang sudah memiliki catatan penerimaan dalam 3 hari kalender dan belum memiliki tiket sengketa aktif." required>
                         <x-ui.select id="purchase_orders_id_purchase_order" name="purchase_orders_id_purchase_order" required>
                             @foreach ($orders as $po)
                                 @php($material = $po->rfqContract?->listing?->judul ?? 'Material')

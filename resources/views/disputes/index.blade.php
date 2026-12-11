@@ -26,7 +26,7 @@
 
 @section('content')
 <x-app.kaca>
-    <x-ui.page-header title="Sengketa &amp; Klaim" subtitle="Tinjau tiket sengketa, tanggapan para pihak, dan putusan akhir Admin.">
+    <x-ui.page-header title="Sengketa & Klaim" subtitle="Tinjau tiket sengketa, tanggapan para pihak, dan putusan akhir Admin.">
         @if ($canCreate)
             <x-slot:actions>
                 <x-ui.button :href="route('disputes.create')">
@@ -95,7 +95,7 @@
     @else
         <div class="dash-grid grid grid-cols-1 gap-4 lg:grid-cols-12">
             {{-- Panel Kiri: Daftar Tiket --}}
-            <x-ui.card title="Tiket Sengketa" class="lg:col-span-4" :padding="false" data-rise style="--i: 2">
+            <x-ui.card title="Tiket Sengketa" class="min-w-0 lg:col-span-4" :padding="false" data-rise style="--i: 2">
                 <x-slot:actions>
                     <span class="kaca-flag px-2 py-0.5 text-body-sm font-semibold text-danger">{{ $activeCount }} aktif</span>
                 </x-slot:actions>
@@ -130,13 +130,13 @@
             </x-ui.card>
 
             {{-- Panel Tengah: Detail Tiket & Utas Tanggapan --}}
-            <div class="space-y-4 lg:col-span-5">
+            <div class="min-w-0 space-y-4 lg:col-span-5">
                 @if ($selected !== null)
                     @php($po = $selected->purchaseOrder)
                     @php($listing = $po->rfqContract?->listing)
                     @php($reporterIsBuyer = (int) $selected->companies_id_company === (int) $po->companies_id_buyer)
 
-                    <x-ui.card data-rise style="--i: 3">
+                    <x-ui.card class="min-w-0" data-rise style="--i: 3">
                         <div class="flex flex-wrap items-start justify-between gap-2">
                             <div>
                                 <p class="mono text-body-sm font-semibold text-primary">{{ $selected->formattedNumber() }} · {{ $selected->jenis->label() }}</p>
@@ -172,40 +172,46 @@
                             <h3 class="text-label-md font-semibold text-on-surface-muted">Riwayat laporan &amp; tanggapan</h3>
 
                             {{-- Laporan awal --}}
-                            <div class="rounded-[16px] border border-line bg-field p-4">
+                            <div class="min-w-0 rounded-[16px] border border-line bg-field p-4">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <span class="font-bold">{{ $selected->company?->nama ?? 'Pelapor' }}</span>
                                     <span class="text-body-sm text-on-surface-muted">{{ $reporterIsBuyer ? 'Buyer · Laporan awal' : 'Seller · Laporan awal' }}</span>
                                 </div>
-                                <p class="mt-2 whitespace-pre-line text-body-md">{{ $selected->deskripsi ?: 'Belum ada uraian laporan.' }}</p>
+                                <p class="mt-2 whitespace-pre-line break-words text-body-md">{{ $selected->deskripsi ?: 'Belum ada uraian laporan.' }}</p>
 
                                 @if ($selected->bukti_url)
-                                    <div class="mt-3">
-                                        <x-ui.button variant="secondary" size="md" :href="route('disputes.evidence', $selected)">
-                                            <x-ui.icon name="download" class="size-4" />
-                                            {{ $selected->evidenceFileName() }}
+                                    <div class="mt-3 min-w-0">
+                                        <x-ui.button variant="secondary" size="md" :href="route('disputes.evidence', $selected)" class="max-w-full min-w-0">
+                                            <x-ui.icon name="download" class="size-4 shrink-0" />
+                                            <span class="truncate">Unduh bukti laporan</span>
                                         </x-ui.button>
+                                        <p class="mt-1.5 truncate text-body-sm text-on-surface-muted" title="{{ $selected->evidenceFileName() }}">
+                                            {{ $selected->evidenceFileName() }}
+                                        </p>
                                     </div>
                                 @endif
                             </div>
 
                             {{-- Tanggapan pihak lawan --}}
                             @forelse ($responses as $resp)
-                                <div class="rounded-[16px] border border-line bg-field p-4">
+                                <div class="min-w-0 rounded-[16px] border border-line bg-field p-4">
                                     <div class="flex flex-wrap items-center justify-between gap-2">
                                         <span class="font-bold">{{ $resp['company_nama'] }}</span>
                                         <span class="text-body-sm text-on-surface-muted">
                                             {{ $resp['actor_nama'] }} · {{ Format::datetime($resp['waktu']) }}
                                         </span>
                                     </div>
-                                    <p class="mt-2 whitespace-pre-line text-body-md">{{ $resp['pesan'] }}</p>
+                                    <p class="mt-2 whitespace-pre-line break-words text-body-md">{{ $resp['pesan'] }}</p>
 
                                     @if ($resp['bukti_url'])
-                                        <div class="mt-3">
-                                            <x-ui.button variant="secondary" size="md" :href="route('disputes.response-evidence', [$selected, $resp['id']])">
-                                                <x-ui.icon name="download" class="size-4" />
-                                                {{ $resp['bukti_nama'] }}
+                                        <div class="mt-3 min-w-0">
+                                            <x-ui.button variant="secondary" size="md" :href="route('disputes.response-evidence', [$selected, $resp['id']])" class="max-w-full min-w-0">
+                                                <x-ui.icon name="download" class="size-4 shrink-0" />
+                                                <span class="truncate">Unduh bukti tanggapan</span>
                                             </x-ui.button>
+                                            <p class="mt-1.5 truncate text-body-sm text-on-surface-muted" title="{{ $resp['bukti_nama'] }}">
+                                                {{ $resp['bukti_nama'] }}
+                                            </p>
                                         </div>
                                     @endif
                                 </div>
@@ -271,27 +277,27 @@
             </div>
 
             {{-- Panel Kanan: Putusan Admin / Ringkasan Tiket --}}
-            <div class="space-y-4 lg:col-span-3">
+            <div class="min-w-0 space-y-4 lg:col-span-3">
                 @if ($selected !== null)
                     @php($po = $selected->purchaseOrder)
 
                     @can('resolve', $selected)
-                        <x-ui.card title="Putusan Admin" data-rise style="--i: 4"
-                                   x-data="{ keputusan: @js(old('keputusan', DisputeService::DECISION_ADJUSTMENT)) }">
+                        <x-ui.card title="Putusan Admin" class="min-w-0" data-rise style="--i: 4"
+                                   x-data="{ keputusan: @js(old('keputusan') === DisputeService::DECISION_CANCELLATION && $po->status !== OrderStatus::SELESAI ? DisputeService::DECISION_CANCELLATION : DisputeService::DECISION_ADJUSTMENT) }">
                             <form method="POST" action="{{ route('disputes.resolve', $selected) }}" class="space-y-4">
                                 @csrf
 
-                                <x-ui.field label="Putusan" for="keputusan" name="keputusan" required>
+                                <x-ui.field label="Putusan" for="keputusan" name="keputusan" helper="Opsi Penggantian barang belum tersedia sementara karena alur pengiriman pengganti masih menunggu keputusan tim." required>
                                     <x-ui.select id="keputusan" name="keputusan" x-model="keputusan" required>
                                         <option value="{{ DisputeService::DECISION_ADJUSTMENT }}">Penyesuaian harga</option>
-                                        <option value="{{ DisputeService::DECISION_REPLACEMENT }}">Penggantian barang</option>
+                                        <option value="{{ DisputeService::DECISION_REPLACEMENT }}" disabled>Penggantian barang (belum tersedia)</option>
                                         @if ($po->status !== OrderStatus::SELESAI)
                                             <option value="{{ DisputeService::DECISION_CANCELLATION }}">Pembatalan transaksi</option>
                                         @endif
                                     </x-ui.select>
                                 </x-ui.field>
 
-                                <div x-show="keputusan !== '{{ DisputeService::DECISION_CANCELLATION }}'" x-cloak>
+                                <div x-show="keputusan === '{{ DisputeService::DECISION_ADJUSTMENT }}'" x-cloak>
                                     <x-ui.field label="Nilai penyesuaian / pengembalian (Rp)" for="nilai_penyesuaian_rp" name="nilai_penyesuaian_rp" helper="Wajib diisi untuk penyesuaian harga.">
                                         <x-ui.input id="nilai_penyesuaian_rp" name="nilai_penyesuaian_rp" type="number" step="0.01" min="0" inputmode="decimal"
                                                     :value="old('nilai_penyesuaian_rp', $receipt?->nilai_penyesuaian_rp !== null ? abs((float) $receipt->nilai_penyesuaian_rp) : '')"
@@ -321,7 +327,7 @@
                         </x-ui.card>
                     @endcan
 
-                    <x-ui.card title="Info order &amp; para pihak" data-rise style="--i: 5">
+                    <x-ui.card title="Info order & para pihak" class="min-w-0" data-rise style="--i: 5">
                         <dl class="space-y-3 text-body-md">
                             <div>
                                 <dt class="text-body-sm text-on-surface-muted">Status order saat ini</dt>
