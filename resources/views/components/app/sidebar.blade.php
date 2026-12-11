@@ -32,7 +32,7 @@
             ],
             'PENGAWASAN' => [
                 ['label' => 'Pengawasan DLH', 'icon' => 'eye', 'route' => null],
-                ['label' => 'Moderasi Ulasan', 'icon' => 'star', 'route' => null],
+                ['label' => 'Moderasi Ulasan', 'icon' => 'star', 'route' => 'admin.reviews.index', 'active' => 'admin.reviews.*'],
             ],
         ],
         'SELLER' => [
@@ -53,7 +53,7 @@
             ],
             'AKUN' => [
                 ['label' => 'Profil Perusahaan', 'icon' => 'building', 'route' => 'companies.edit', 'active' => 'companies.*'],
-                ['label' => 'Ulasan', 'icon' => 'star', 'route' => null],
+                ['label' => 'Ulasan', 'icon' => 'star', 'route' => 'reviews.index', 'active' => 'reviews.*'],
             ],
         ],
         'BUYER' => [
@@ -74,7 +74,7 @@
             ],
             'AKUN' => [
                 ['label' => 'Profil Perusahaan', 'icon' => 'building', 'route' => 'companies.edit', 'active' => 'companies.*'],
-                ['label' => 'Ulasan', 'icon' => 'star', 'route' => null],
+                ['label' => 'Ulasan', 'icon' => 'star', 'route' => 'reviews.index', 'active' => 'reviews.*'],
             ],
         ],
         'INSPECTOR' => [

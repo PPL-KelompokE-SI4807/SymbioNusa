@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\UpdateCompanyProfileRequest;
 use App\Models\Company;
 use App\Services\Company\CompanyVerificationService;
+use App\Services\Review\PartnerScoreService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,14 +14,15 @@ use Illuminate\View\View;
 
 class CompanyController extends Controller
 {
-    public function edit(Request $request, CompanyVerificationService $verification): View
+    public function edit(Request $request, CompanyVerificationService $verification, PartnerScoreService $scores): View
     {
         $user = $request->user();
         $company = $user->company?->load('documents');
         $documentTypes = CompanyVerificationService::DOCUMENT_TYPES;
         $missingDocuments = $company ? $verification->missingRequiredDocuments($company) : [];
+        $partnerScore = $company ? $scores->forCompany($company->id_company) : null;
 
-        return view('companies.edit', compact('user', 'company', 'documentTypes', 'missingDocuments'));
+        return view('companies.edit', compact('user', 'company', 'documentTypes', 'missingDocuments', 'partnerScore'));
     }
 
     public function update(UpdateCompanyProfileRequest $request): RedirectResponse

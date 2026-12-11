@@ -47,6 +47,9 @@
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
+            @can('create', [\App\Models\Review::class, $po])
+                <x-ui.button :href="route('reviews.create', $po)" variant="secondary">Ulasan</x-ui.button>
+            @endcan
             @if ($po->invoice && $user?->can('view', $po->invoice))
                 <x-ui.button :href="route('invoices.show', $po->invoice)">
                     Lihat Invoice
