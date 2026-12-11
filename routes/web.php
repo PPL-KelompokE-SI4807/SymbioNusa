@@ -21,6 +21,7 @@ use App\Http\Controllers\RfqController;
 use App\Http\Controllers\Seller\ListingController;
 use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\ShipmentDocumentController;
+use App\Http\Controllers\WatchlistController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -29,6 +30,14 @@ Route::get('/', function () {
 
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    Route::post('/daftar-pantau/notifikasi/{notification}/baca', [WatchlistController::class, 'readNotification'])
+        ->whereNumber('notification')->name('watchlists.notifications.read');
+
+    Route::resource('daftar-pantau', WatchlistController::class)
+        ->parameters(['daftar-pantau' => 'watchlist'])
+        ->names('watchlists')
+        ->except('show');
 
     Route::prefix('perusahaan')->name('companies.')->group(function () {
         Route::get('/profil', [CompanyController::class, 'edit'])->name('edit');
