@@ -27,6 +27,32 @@
             </x-ui.alert>
         @endif
 
+        <x-ui.summary-strip label="Ringkasan laporan verifikasi mutu" :cols="4">
+            <x-ui.kpi
+                label="Belum diisi"
+                :value="$summaryCounts['belum_diisi']"
+                caption="Menunggu pengisian"
+                :tone="$summaryCounts['belum_diisi'] > 0 ? 'warning' : 'plain'"
+            />
+            <x-ui.kpi
+                label="Draf"
+                :value="$summaryCounts['draf']"
+                caption="Sedang disusun"
+            />
+            <x-ui.kpi
+                label="Final · Lolos"
+                :value="$summaryCounts['lulus']"
+                caption="Memenuhi ambang mutu"
+                tone="success"
+            />
+            <x-ui.kpi
+                label="Final · Tidak lolos"
+                :value="$summaryCounts['gagal']"
+                caption="Melewati batas toleransi"
+                :tone="$summaryCounts['gagal'] > 0 ? 'danger' : 'plain'"
+            />
+        </x-ui.summary-strip>
+
         {{-- Filter Status Laporan & Pencarian --}}
         <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div class="flex flex-wrap items-center gap-2">

@@ -100,6 +100,26 @@ class InspectionEvaluator
     }
 
     /**
+     * Ringkasan jumlah laporan mutu per status/hasil untuk Inspector terkait atau seluruh platform (Admin).
+     *
+     * @return array{belum_diisi: int, draf: int, lulus: int, gagal: int}
+     */
+    public function getReportSummaryCounts(User $user): array
+    {
+        $base = Inspection::query();
+        if ($user->role === 'INSPECTOR') {
+            $base->where('users_id_user', $user->id_user);
+        }
+
+        return [
+            'belum_diisi' => (clone $base)->whereDoesntHave('result')->count(),
+            'draf' => (clone $base)->whereHas('result', fn ($q) => $q->where('status', InspectionResultStatus::DRAF->value))->count(),
+            'lulus' => (clone $base)->whereHas('result', fn ($q) => $q->where('status', InspectionResultStatus::FINAL->value)->where('hasil', InspectionOutcome::LULUS->value))->count(),
+            'gagal' => (clone $base)->whereHas('result', fn ($q) => $q->where('status', InspectionResultStatus::FINAL->value)->where('hasil', InspectionOutcome::GAGAL->value))->count(),
+        ];
+    }
+
+    /**
      * Mengumpulkan bukti digital listing untuk referensi penilaian pada mode Desk.
      *
      * @return Collection<int, ListingAttachment>

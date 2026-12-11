@@ -733,4 +733,49 @@ class InspectionResultTest extends TestCase
             ->assertSee('PO #'.$poGagal->id_purchase_order)
             ->assertDontSee('PO #'.$poLulus->id_purchase_order);
     }
+
+    public function test_ringkasan_kpi_laporan_mutu_terisolasi_per_inspector_dan_menyeluruh_untuk_admin(): void
+    {
+        // Tambah 1 draf & 1 lulus milik inspector utama, serta 1 gagal milik inspector lain
+        $insDraft = Inspection::factory()->diproses()->create([
+            'users_id_user' => $this->inspector->id_user,
+        ]);
+        InspectionResult::factory()->draf()->create([
+            'inspections_id_inspection' => $insDraft->id_inspection,
+        ]);
+
+        $insLulus = Inspection::factory()->selesai()->create([
+            'users_id_user' => $this->inspector->id_user,
+        ]);
+        InspectionResult::factory()->lulus()->create([
+            'inspections_id_inspection' => $insLulus->id_inspection,
+        ]);
+
+        $otherInsGagal = Inspection::factory()->selesai()->create([
+            'users_id_user' => $this->otherInspector->id_user,
+        ]);
+        InspectionResult::factory()->gagal()->create([
+            'inspections_id_inspection' => $otherInsGagal->id_inspection,
+        ]);
+
+        $evaluator = app(InspectionEvaluator::class);
+        $inspectorCounts = $evaluator->getReportSummaryCounts($this->inspector);
+        $adminCounts = $evaluator->getReportSummaryCounts($this->admin);
+
+        // Inspector utama hanya melihat miliknya: 1 belum diisi (setUp), 1 draf, 1 lulus, 0 gagal
+        $this->assertSame(1, $inspectorCounts['belum_diisi']);
+        $this->assertSame(1, $inspectorCounts['draf']);
+        $this->assertSame(1, $inspectorCounts['lulus']);
+        $this->assertSame(0, $inspectorCounts['gagal']);
+
+        // Admin mencakup seluruh platform (minimal >= milik inspector utama + 1 gagal milik inspector lain)
+        $this->assertGreaterThanOrEqual(1, $adminCounts['gagal']);
+
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.index'))
+            ->assertOk()
+            ->assertSee('Ringkasan laporan verifikasi mutu')
+            ->assertSee('Final · Lolos')
+            ->assertSee('Final · Tidak lolos');
+    }
 }

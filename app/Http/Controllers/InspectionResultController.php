@@ -56,8 +56,11 @@ class InspectionResultController extends Controller
             outcome: $outcomeFilter
         );
 
+        $summaryCounts = $this->evaluator->getReportSummaryCounts($request->user());
+
         return view('inspector.reports.index', [
             'inspections' => $inspections,
+            'summaryCounts' => $summaryCounts,
             'currentStatus' => $statusFilter,
             'currentOutcome' => $outcomeFilter,
             'search' => $search,
