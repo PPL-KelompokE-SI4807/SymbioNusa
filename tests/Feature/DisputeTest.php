@@ -78,10 +78,27 @@ class DisputeTest extends TestCase
         ]);
     }
 
+    /**
+     * @param  array<string, mixed>  $receiptOverrides
+     */
+    private function attachReceipt(PurchaseOrder $order, array $receiptOverrides = []): GoodsReceipt
+    {
+        $shipment = ShipmentManifest::factory()->tiba()->create([
+            'purchase_orders_id_purchase_order' => $order->id_purchase_order,
+        ]);
+
+        return GoodsReceipt::factory()->create([
+            'shipments_manifests_id_shipment_manifest' => $shipment->id_shipment_manifest,
+            'waktu' => now()->subDay(),
+            ...$receiptOverrides,
+        ]);
+    }
+
     public function test_buyer_dapat_membuka_tiket_sengketa_manual_dengan_bukti_pdf(): void
     {
         Storage::fake(DisputeService::DISK);
         $order = $this->createOrder(['status' => OrderStatus::DITERIMA]);
+        $this->attachReceipt($order);
         $file = UploadedFile::fake()->create('bukti-klaim.pdf', 120, 'application/pdf');
 
         $response = $this->actingAs($this->buyer)->post(route('disputes.store'), [
@@ -221,6 +238,7 @@ class DisputeTest extends TestCase
     public function test_pelapor_dapat_menarik_tiket_sebelum_ditanggapi_dan_ditolak_setelah_ditanggapi(): void
     {
         $order = $this->createOrder(['status' => OrderStatus::DITERIMA]);
+        $this->attachReceipt($order);
 
         $this->actingAs($this->seller)->post(route('disputes.store'), [
             'purchase_orders_id_purchase_order' => $order->id_purchase_order,
@@ -239,6 +257,7 @@ class DisputeTest extends TestCase
 
         // Tiket yang sudah ditanggapi pihak lawan tidak boleh ditarik.
         $orderResponded = $this->createOrder(['status' => OrderStatus::SENGKETA]);
+        $this->attachReceipt($orderResponded);
         $disputeResponded = Dispute::factory()->create([
             'purchase_orders_id_purchase_order' => $orderResponded->id_purchase_order,
             'companies_id_company' => $this->buyerCompany->id_company,
@@ -256,6 +275,7 @@ class DisputeTest extends TestCase
     public function test_penarikan_tiket_pada_po_selesai_menjaga_status_po_selesai(): void
     {
         $order = $this->createOrder(['status' => OrderStatus::SELESAI]);
+        $this->attachReceipt($order);
         $dispute = Dispute::factory()->create([
             'purchase_orders_id_purchase_order' => $order->id_purchase_order,
             'companies_id_company' => $this->buyerCompany->id_company,
@@ -386,5 +406,192 @@ class DisputeTest extends TestCase
             ->assertSessionHasErrors(['purchase_orders_id_purchase_order', 'jenis', 'deskripsi']);
 
         $this->assertSame(ToleranceStatus::DALAM->value, 'DALAM');
+    }
+
+    public function test_po_sebelum_penerimaan_tidak_muncul_di_form_dan_ditolak_server(): void
+    {
+        $orderPaid = $this->createOrder(['status' => OrderStatus::DIBAYAR]);
+        $orderConfirmed = $this->createOrder(['status' => OrderStatus::DIKONFIRMASI]);
+        $orderShipped = $this->createOrder(['status' => OrderStatus::DALAM_PENGIRIMAN]);
+        $orderReceivedNoReceipt = $this->createOrder(['status' => OrderStatus::DITERIMA]);
+        $orderEligible = $this->createOrder(['status' => OrderStatus::DITERIMA]);
+        $this->attachReceipt($orderEligible);
+
+        $this->actingAs($this->buyer)->get(route('disputes.create'))
+            ->assertOk()
+            ->assertSee($orderEligible->formattedNumber())
+            ->assertDontSee($orderPaid->formattedNumber())
+            ->assertDontSee($orderConfirmed->formattedNumber())
+            ->assertDontSee($orderShipped->formattedNumber())
+            ->assertDontSee($orderReceivedNoReceipt->formattedNumber());
+
+        foreach ([$orderPaid, $orderShipped, $orderReceivedNoReceipt] as $ineligible) {
+            $originalStatus = $ineligible->status;
+
+            $this->actingAs($this->buyer)->post(route('disputes.store'), [
+                'purchase_orders_id_purchase_order' => $ineligible->id_purchase_order,
+                'jenis' => DisputeType::MUTU->value,
+                'deskripsi' => 'Mencoba klaim sebelum barang diterima tercatat.',
+            ])->assertSessionHasErrors('purchase_orders_id_purchase_order');
+
+            $this->assertSame($originalStatus, $ineligible->fresh()->status);
+            $this->assertDatabaseMissing('disputes', [
+                'purchase_orders_id_purchase_order' => $ineligible->id_purchase_order,
+            ]);
+            $this->assertDatabaseMissing('order_status_history', [
+                'purchase_orders_id_purchase_order' => $ineligible->id_purchase_order,
+                'ke' => OrderStatus::SENGKETA->value,
+            ]);
+        }
+    }
+
+    public function test_klaim_manual_pada_po_diterima_ditolak_bila_lewat_batas_3_hari(): void
+    {
+        $orderExpired = $this->createOrder(['status' => OrderStatus::DITERIMA]);
+        $this->attachReceipt($orderExpired, ['waktu' => now()->subDays(4)]);
+
+        $this->actingAs($this->buyer)->get(route('disputes.create'))
+            ->assertOk()
+            ->assertDontSee($orderExpired->formattedNumber());
+
+        $this->actingAs($this->buyer)->post(route('disputes.store'), [
+            'purchase_orders_id_purchase_order' => $orderExpired->id_purchase_order,
+            'jenis' => DisputeType::MUTU->value,
+            'deskripsi' => 'Klaim pada PO Diterima melewati batas 3 hari kalender.',
+        ])->assertSessionHasErrors('purchase_orders_id_purchase_order');
+
+        $this->assertSame(OrderStatus::DITERIMA, $orderExpired->fresh()->status);
+        $this->assertDatabaseMissing('disputes', [
+            'purchase_orders_id_purchase_order' => $orderExpired->id_purchase_order,
+        ]);
+    }
+
+    public function test_penarikan_tiket_otomatis_di_luar_toleransi_ditolak(): void
+    {
+        $order = $this->createOrder(['status' => OrderStatus::SENGKETA]);
+        $this->attachReceipt($order, [
+            'status_toleransi' => ToleranceStatus::DI_LUAR,
+            'status_penyesuaian' => AdjustmentStatus::MENUNGGU,
+        ]);
+        $dispute = Dispute::factory()->create([
+            'purchase_orders_id_purchase_order' => $order->id_purchase_order,
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'jenis' => DisputeType::SELISIH_TONASE,
+            'status' => DisputeStatus::DIBUKA,
+            'putusan' => null,
+        ]);
+
+        $this->actingAs($this->buyer)
+            ->delete(route('disputes.withdraw', $dispute))
+            ->assertSessionHasErrors('dispute');
+
+        $this->assertSame(DisputeStatus::DIBUKA, $dispute->fresh()->status);
+        $this->assertSame(OrderStatus::SENGKETA, $order->fresh()->status);
+    }
+
+    public function test_penarikan_tiket_lama_tanpa_penerimaan_ditolak_dan_tidak_menyelesaikan_po(): void
+    {
+        $order = $this->createOrder(['status' => OrderStatus::SENGKETA]);
+        $dispute = Dispute::factory()->create([
+            'purchase_orders_id_purchase_order' => $order->id_purchase_order,
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'status' => DisputeStatus::DIBUKA,
+            'putusan' => null,
+        ]);
+
+        $this->actingAs($this->buyer)
+            ->delete(route('disputes.withdraw', $dispute))
+            ->assertSessionHasErrors('dispute');
+
+        $this->assertSame(DisputeStatus::DIBUKA, $dispute->fresh()->status);
+        $this->assertSame(OrderStatus::SENGKETA, $order->fresh()->status);
+        $this->assertDatabaseMissing('order_status_history', [
+            'purchase_orders_id_purchase_order' => $order->id_purchase_order,
+            'ke' => OrderStatus::SELESAI->value,
+        ]);
+    }
+
+    public function test_admin_ditolak_memutus_penggantian_barang_tanpa_mengubah_data(): void
+    {
+        $order = $this->createOrder(['status' => OrderStatus::SENGKETA]);
+        $receipt = $this->attachReceipt($order, [
+            'status_toleransi' => ToleranceStatus::DI_LUAR,
+            'status_penyesuaian' => AdjustmentStatus::MENUNGGU,
+            'nilai_penyesuaian_rp' => '-250000.00',
+        ]);
+        $dispute = Dispute::factory()->diproses()->create([
+            'purchase_orders_id_purchase_order' => $order->id_purchase_order,
+            'companies_id_company' => $this->buyerCompany->id_company,
+        ]);
+
+        $this->actingAs($this->admin)->get(route('disputes.show', $dispute))
+            ->assertOk()
+            ->assertSee('Penggantian barang (belum tersedia)');
+
+        $this->actingAs($this->admin)->post(route('disputes.resolve', $dispute), [
+            'keputusan' => DisputeService::DECISION_REPLACEMENT,
+            'dasar_putusan' => 'Mencoba pilih penggantian barang sementara nonaktif.',
+        ])->assertSessionHasErrors('keputusan');
+
+        $this->assertSame(DisputeStatus::DIPROSES, $dispute->fresh()->status);
+        $this->assertNull($dispute->fresh()->putusan);
+        $this->assertSame(OrderStatus::SENGKETA, $order->fresh()->status);
+        $this->assertSame(AdjustmentStatus::MENUNGGU, $receipt->fresh()->status_penyesuaian);
+        $this->assertSame('-250000.00', $receipt->fresh()->nilai_penyesuaian_rp);
+        $this->assertDatabaseMissing('audit_logs', [
+            'auditable_type' => 'disputes',
+            'auditable_id' => $dispute->id_dispute,
+            'aksi' => 'dispute.resolved',
+        ]);
+    }
+
+    public function test_tombol_bukti_panjang_terbatas_dan_judul_kartu_ter_escape_benar(): void
+    {
+        Storage::fake(DisputeService::DISK);
+        $order = $this->createOrder(['status' => OrderStatus::DITERIMA]);
+        $this->attachReceipt($order);
+
+        $longReportFile = UploadedFile::fake()->create(
+            'laporan-ketidaksesuaian-kontaminasi-material-polimer-batch-november-2026-lampiran-utama-verifikasi-panjang.pdf',
+            120,
+            'application/pdf'
+        );
+        $this->actingAs($this->buyer)->post(route('disputes.store'), [
+            'purchase_orders_id_purchase_order' => $order->id_purchase_order,
+            'jenis' => DisputeType::MUTU->value,
+            'deskripsi' => 'Laporan dengan nama berkas lampiran sangat panjang.',
+            'bukti' => $longReportFile,
+        ])->assertRedirect();
+
+        $dispute = Dispute::query()
+            ->where('purchase_orders_id_purchase_order', $order->id_purchase_order)
+            ->firstOrFail();
+
+        $longResponseFile = UploadedFile::fake()->create(
+            'tanggapan-seller-hasil-timbang-ulang-dan-foto-segel-armada-ekspedisi-lintas-provinsi-2026-panjang.pdf',
+            90,
+            'application/pdf'
+        );
+        $this->actingAs($this->seller)->post(route('disputes.respond', $dispute), [
+            'tanggapan' => 'Tanggapan dengan lampiran bernama panjang.',
+            'bukti' => $longResponseFile,
+        ])->assertRedirect();
+
+        $this->actingAs($this->admin)->get(route('disputes.show', $dispute))
+            ->assertOk()
+            ->assertSee('Unduh bukti laporan')
+            ->assertSee('Unduh bukti tanggapan')
+            ->assertSee('max-w-full min-w-0', false)
+            ->assertSee('Sengketa &amp; Klaim', false)
+            ->assertSee('Info order &amp; para pihak', false)
+            ->assertDontSee('&amp;amp;', false);
+
+        $orderForCreateForm = $this->createOrder(['status' => OrderStatus::DITERIMA]);
+        $this->attachReceipt($orderForCreateForm);
+
+        $this->actingAs($this->buyer)->get(route('disputes.create'))
+            ->assertOk()
+            ->assertSee('Formulir Sengketa &amp; Klaim', false)
+            ->assertDontSee('&amp;amp;', false);
     }
 }
