@@ -22,7 +22,7 @@ class ResolveDisputeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'keputusan' => ['required', 'string', Rule::in(DisputeService::DECISIONS)],
+            'keputusan' => ['required', 'string', Rule::in(DisputeService::ACTIVE_DECISIONS)],
             'nilai_penyesuaian_rp' => [
                 'nullable',
                 Rule::requiredIf(fn () => $this->input('keputusan') === DisputeService::DECISION_ADJUSTMENT),
@@ -39,9 +39,13 @@ class ResolveDisputeRequest extends FormRequest
      */
     public function messages(): array
     {
+        $inMessage = $this->input('keputusan') === DisputeService::DECISION_REPLACEMENT
+            ? 'Opsi Penggantian barang belum tersedia sementara karena alur pengiriman pengganti masih menunggu keputusan tim.'
+            : 'Jenis putusan tidak valid.';
+
         return [
             'keputusan.required' => 'Jenis putusan wajib dipilih.',
-            'keputusan.in' => 'Jenis putusan tidak valid.',
+            'keputusan.in' => $inMessage,
             'nilai_penyesuaian_rp.required' => 'Nilai penyesuaian wajib diisi untuk putusan penyesuaian harga.',
             'nilai_penyesuaian_rp.numeric' => 'Nilai penyesuaian harus berupa angka.',
             'nilai_penyesuaian_rp.min' => 'Nilai penyesuaian tidak boleh negatif.',

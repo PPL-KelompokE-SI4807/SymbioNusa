@@ -43,6 +43,17 @@ class DisputeService
         self::DECISION_CANCELLATION,
     ];
 
+    /**
+     * Penanganan sementara: putusan penggantian barang dinonaktifkan sampai alur pengiriman pengganti
+     * dan perubahan status/skema terkait disepakati tim.
+     *
+     * @var list<string>
+     */
+    public const ACTIVE_DECISIONS = [
+        self::DECISION_ADJUSTMENT,
+        self::DECISION_CANCELLATION,
+    ];
+
     /** @var array<string, string> */
     public const DECISION_LABELS = [
         self::DECISION_ADJUSTMENT => 'Penyesuaian harga',
@@ -73,13 +84,6 @@ class DisputeService
                 DisputeStatus::DIPROSES->value,
             ]))
             ->whereIn('status', [
-                OrderStatus::DIKONFIRMASI->value,
-                OrderStatus::INSPEKSI->value,
-                OrderStatus::LOLOS_INSPEKSI->value,
-                OrderStatus::GAGAL_INSPEKSI->value,
-                OrderStatus::INVOICED->value,
-                OrderStatus::DIBAYAR->value,
-                OrderStatus::DALAM_PENGIRIMAN->value,
                 OrderStatus::DITERIMA->value,
                 OrderStatus::SELESAI->value,
             ])
@@ -92,28 +96,38 @@ class DisputeService
 
     public function isOrderEligibleForClaim(PurchaseOrder $order): bool
     {
-        if ($order->disputes()->whereIn('status', [DisputeStatus::DIBUKA->value, DisputeStatus::DIPROSES->value])->exists()) {
-            return false;
+        return $this->claimRejectionReason($order) === null;
+    }
+
+    /**
+     * Satu aturan kelayakan terpusat untuk dropdown `/sengketa/buat` dan validasi transaksi `open()`.
+     * Mengembalikan null jika memenuhi syarat, atau alasan penolakan berbahasa Indonesia.
+     */
+    public function claimRejectionReason(PurchaseOrder $order): ?string
+    {
+        $hasActive = $order->disputes()
+            ->whereIn('status', [DisputeStatus::DIBUKA->value, DisputeStatus::DIPROSES->value])
+            ->exists();
+
+        if ($hasActive) {
+            return 'Purchase Order ini sudah memiliki tiket sengketa yang masih aktif.';
+        }
+
+        if (! in_array($order->status, [OrderStatus::DITERIMA, OrderStatus::SELESAI], true)) {
+            return 'Tiket sengketa atau klaim manual hanya dapat diajukan setelah barang diterima.';
+        }
+
+        $receipt = $this->latestReceipt($order);
+        if ($receipt === null || $receipt->waktu === null) {
+            return 'Tiket sengketa atau klaim manual hanya dapat diajukan setelah penerimaan barang tercatat.';
         }
 
         $limitDays = (int) config('symbionusa.dispute_report_limit_days', 3);
-        $receipt = $this->latestReceipt($order);
-
-        if ($order->status === OrderStatus::SELESAI) {
-            return $receipt !== null
-                && $receipt->waktu !== null
-                && now()->lessThanOrEqualTo($receipt->waktu->copy()->addDays($limitDays));
+        if (now()->greaterThan($receipt->waktu->copy()->addDays($limitDays))) {
+            return "Batas waktu pengajuan klaim setelah penerimaan ({$limitDays} hari kalender) telah berakhir.";
         }
 
-        if (! OrderStateMachine::canTransition($order->status, OrderStatus::SENGKETA)) {
-            return false;
-        }
-
-        if ($receipt !== null && $receipt->waktu !== null) {
-            return now()->lessThanOrEqualTo($receipt->waktu->copy()->addDays($limitDays));
-        }
-
-        return true;
+        return null;
     }
 
     /**
@@ -258,6 +272,13 @@ class DisputeService
                 ]);
             }
 
+            // Data lama yang telanjur dibuka sebelum penerimaan tidak boleh memicu transisi ke SELESAI.
+            if ($order->status === OrderStatus::SENGKETA && $receipt === null) {
+                throw ValidationException::withMessages([
+                    'dispute' => 'Purchase Order belum memiliki catatan penerimaan barang sehingga tiket tidak dapat ditarik menjadi Selesai. Hubungi Admin/PM untuk tindak lanjut.',
+                ]);
+            }
+
             $locked->update(['status' => DisputeStatus::DITARIK]);
 
             if ($order->status === OrderStatus::SENGKETA) {
@@ -316,7 +337,13 @@ class DisputeService
             }
 
             $decision = (string) $data['keputusan'];
-            if (! in_array($decision, self::DECISIONS, true)) {
+            if ($decision === self::DECISION_REPLACEMENT) {
+                throw ValidationException::withMessages([
+                    'keputusan' => 'Opsi Penggantian barang belum tersedia sementara karena alur pengiriman pengganti masih menunggu keputusan tim.',
+                ]);
+            }
+
+            if (! in_array($decision, self::ACTIVE_DECISIONS, true)) {
                 throw ValidationException::withMessages([
                     'keputusan' => 'Jenis putusan tidak valid.',
                 ]);
@@ -324,7 +351,7 @@ class DisputeService
 
             if ($decision === self::DECISION_CANCELLATION && $order->status === OrderStatus::SELESAI) {
                 throw ValidationException::withMessages([
-                    'keputusan' => 'Order yang sudah Selesai tidak dapat dibatalkan; pilih Penyesuaian harga atau Penggantian barang.',
+                    'keputusan' => 'Order yang sudah Selesai tidak dapat dibatalkan; pilih Penyesuaian harga.',
                 ]);
             }
 
@@ -373,7 +400,7 @@ class DisputeService
                 $receipt = $this->latestReceipt($order);
                 if ($receipt !== null) {
                     $receiptUpdates = ['status_penyesuaian' => AdjustmentStatus::SELESAI];
-                    if ($decision === self::DECISION_ADJUSTMENT && $nominal !== null) {
+                    if ($nominal !== null) {
                         $receiptUpdates['nilai_penyesuaian_rp'] = $nominal;
                     }
                     $receipt->update($receiptUpdates);
@@ -525,44 +552,10 @@ class DisputeService
             ]);
         }
 
-        $hasActive = $order->disputes()
-            ->whereIn('status', [DisputeStatus::DIBUKA->value, DisputeStatus::DIPROSES->value])
-            ->exists();
-
-        if ($hasActive) {
+        $rejectionReason = $this->claimRejectionReason($order);
+        if ($rejectionReason !== null) {
             throw ValidationException::withMessages([
-                'purchase_orders_id_purchase_order' => 'Purchase Order ini sudah memiliki tiket sengketa yang masih aktif.',
-            ]);
-        }
-
-        $limitDays = (int) config('symbionusa.dispute_report_limit_days', 3);
-        $receipt = $this->latestReceipt($order);
-
-        if ($order->status === OrderStatus::SELESAI) {
-            if ($receipt === null || $receipt->waktu === null) {
-                throw ValidationException::withMessages([
-                    'purchase_orders_id_purchase_order' => 'Klaim pada order Selesai hanya dapat diajukan setelah penerimaan barang tercatat.',
-                ]);
-            }
-
-            if (now()->greaterThan($receipt->waktu->copy()->addDays($limitDays))) {
-                throw ValidationException::withMessages([
-                    'purchase_orders_id_purchase_order' => "Batas waktu pengajuan klaim setelah penerimaan ({$limitDays} hari) telah berakhir.",
-                ]);
-            }
-
-            return;
-        }
-
-        if (! OrderStateMachine::canTransition($order->status, OrderStatus::SENGKETA)) {
-            throw ValidationException::withMessages([
-                'purchase_orders_id_purchase_order' => 'Status Purchase Order saat ini tidak dapat diajukan sengketa.',
-            ]);
-        }
-
-        if ($receipt !== null && $receipt->waktu !== null && now()->greaterThan($receipt->waktu->copy()->addDays($limitDays))) {
-            throw ValidationException::withMessages([
-                'purchase_orders_id_purchase_order' => "Batas waktu pengajuan sengketa setelah penerimaan ({$limitDays} hari) telah berakhir.",
+                'purchase_orders_id_purchase_order' => $rejectionReason,
             ]);
         }
     }
