@@ -272,8 +272,8 @@ class DisputeService
                 ]);
             }
 
-            // Data lama yang telanjur dibuka sebelum penerimaan tidak boleh memicu transisi ke SELESAI.
-            if ($order->status === OrderStatus::SENGKETA && $receipt === null) {
+            // Data lama yang telanjur dibuka sebelum penerimaan sah tidak boleh memicu transisi ke SELESAI.
+            if ($order->status === OrderStatus::SENGKETA && ($receipt === null || $receipt->waktu === null)) {
                 throw ValidationException::withMessages([
                     'dispute' => 'Purchase Order belum memiliki catatan penerimaan barang sehingga tiket tidak dapat ditarik menjadi Selesai. Hubungi Admin/PM untuk tindak lanjut.',
                 ]);
@@ -355,6 +355,16 @@ class DisputeService
                 ]);
             }
 
+            $receipt = null;
+            if ($decision === self::DECISION_ADJUSTMENT) {
+                $receipt = $this->latestReceipt($order);
+                if ($receipt === null || $receipt->waktu === null) {
+                    throw ValidationException::withMessages([
+                        'keputusan' => 'Putusan Penyesuaian harga memerlukan catatan penerimaan barang yang sah.',
+                    ]);
+                }
+            }
+
             $nominal = isset($data['nilai_penyesuaian_rp']) && $data['nilai_penyesuaian_rp'] !== ''
                 ? round((float) $data['nilai_penyesuaian_rp'], 2)
                 : null;
@@ -397,14 +407,11 @@ class DisputeService
                     );
                 }
 
-                $receipt = $this->latestReceipt($order);
-                if ($receipt !== null) {
-                    $receiptUpdates = ['status_penyesuaian' => AdjustmentStatus::SELESAI];
-                    if ($nominal !== null) {
-                        $receiptUpdates['nilai_penyesuaian_rp'] = $nominal;
-                    }
-                    $receipt->update($receiptUpdates);
+                $receiptUpdates = ['status_penyesuaian' => AdjustmentStatus::SELESAI];
+                if ($nominal !== null) {
+                    $receiptUpdates['nilai_penyesuaian_rp'] = $nominal;
                 }
+                $receipt->update($receiptUpdates);
 
                 // TODO(SYM-17): panggil ImpactCalculator setelah PBI-03 tersedia di staging.
             }
