@@ -12,6 +12,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
     steps:
       - name: Deploy ke OCI VM via SSH
         uses: appleboy/ssh-action@v1
