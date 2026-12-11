@@ -646,4 +646,19 @@ class InspectionResultTest extends TestCase
             ->get(route('inspector.reports.listing-evidence.download', [$this->inspection, $otherAttachment]))
             ->assertNotFound();
     }
+
+    public function test_riwayat_penugasan_admin_menampilkan_status_dan_tautan_laporan_mutu(): void
+    {
+        InspectionResult::factory()->gagal()->create([
+            'inspections_id_inspection' => $this->inspection->id_inspection,
+        ]);
+
+        $response = $this->actingAs($this->admin)->get(route('admin.inspections.index'));
+
+        $response->assertOk();
+        $response->assertSee('Laporan Mutu');
+        $response->assertSee('Final');
+        $response->assertSee('Tidak lolos');
+        $response->assertSee(route('inspector.reports.show', $this->inspection));
+    }
 }

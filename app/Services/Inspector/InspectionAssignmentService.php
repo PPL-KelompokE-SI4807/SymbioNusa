@@ -57,7 +57,7 @@ class InspectionAssignmentService
     public function getRecentInspections(?string $status = null, int $perPage = 10): LengthAwarePaginator
     {
         $query = Inspection::query()
-            ->with(['purchaseOrder.seller', 'purchaseOrder.buyer', 'inspector.inspectorProfile']);
+            ->with(['purchaseOrder.seller', 'purchaseOrder.buyer', 'inspector.inspectorProfile', 'result']);
 
         if ($status && in_array($status, [
             Inspection::STATUS_DITUGASKAN,
