@@ -594,4 +594,95 @@ class DisputeTest extends TestCase
             ->assertSee('Formulir Sengketa &amp; Klaim', false)
             ->assertDontSee('&amp;amp;', false);
     }
+
+    public function test_admin_ditolak_memutus_penyesuaian_harga_tanpa_penerimaan_atau_waktu_kosong(): void
+    {
+        // A. Tiket lama aktif pada PO SENGKETA tanpa catatan GoodsReceipt.
+        $orderNoReceipt = $this->createOrder(['status' => OrderStatus::SENGKETA]);
+        $disputeNoReceipt = Dispute::factory()->diproses()->create([
+            'purchase_orders_id_purchase_order' => $orderNoReceipt->id_purchase_order,
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'putusan' => null,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->from(route('disputes.show', $disputeNoReceipt))
+            ->post(route('disputes.resolve', $disputeNoReceipt), [
+                'keputusan' => DisputeService::DECISION_ADJUSTMENT,
+                'nilai_penyesuaian_rp' => '250000.00',
+                'dasar_putusan' => 'Mencoba penyesuaian harga sebelum barang diterima.',
+            ])
+            ->assertRedirect(route('disputes.show', $disputeNoReceipt))
+            ->assertSessionHasErrors('keputusan');
+
+        $this->actingAs($this->admin)
+            ->followingRedirects()
+            ->from(route('disputes.show', $disputeNoReceipt))
+            ->post(route('disputes.resolve', $disputeNoReceipt), [
+                'keputusan' => DisputeService::DECISION_ADJUSTMENT,
+                'nilai_penyesuaian_rp' => '250000.00',
+                'dasar_putusan' => 'Mencoba penyesuaian harga sebelum barang diterima.',
+            ])
+            ->assertOk()
+            ->assertSee('id="keputusan-error"', false)
+            ->assertSee('Putusan Penyesuaian harga memerlukan catatan penerimaan barang yang sah.');
+
+        $this->assertSame(DisputeStatus::DIPROSES, $disputeNoReceipt->fresh()->status);
+        $this->assertNull($disputeNoReceipt->fresh()->putusan);
+        $this->assertSame(OrderStatus::SENGKETA, $orderNoReceipt->fresh()->status);
+        $this->assertDatabaseMissing('order_status_history', [
+            'purchase_orders_id_purchase_order' => $orderNoReceipt->id_purchase_order,
+            'ke' => OrderStatus::SELESAI->value,
+        ]);
+        $this->assertDatabaseMissing('audit_logs', [
+            'auditable_type' => 'disputes',
+            'auditable_id' => $disputeNoReceipt->id_dispute,
+            'aksi' => 'dispute.resolved',
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'users_id_user' => $this->buyer->id_user,
+            'jenis' => 'DISPUTE_RESOLVED',
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'users_id_user' => $this->seller->id_user,
+            'jenis' => 'DISPUTE_RESOLVED',
+        ]);
+
+        // B. Tiket pada PO SENGKETA dengan GoodsReceipt yang belum memiliki waktu penerimaan.
+        $orderNullTimestamp = $this->createOrder(['status' => OrderStatus::SENGKETA]);
+        $receiptNullTimestamp = $this->attachReceipt($orderNullTimestamp, [
+            'waktu' => null,
+            'status_toleransi' => ToleranceStatus::DALAM,
+            'status_penyesuaian' => AdjustmentStatus::TIDAK_ADA,
+            'nilai_penyesuaian_rp' => '0.00',
+        ]);
+        $disputeNullTimestamp = Dispute::factory()->diproses()->create([
+            'purchase_orders_id_purchase_order' => $orderNullTimestamp->id_purchase_order,
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'putusan' => null,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('disputes.resolve', $disputeNullTimestamp), [
+                'keputusan' => DisputeService::DECISION_ADJUSTMENT,
+                'nilai_penyesuaian_rp' => '150000.00',
+                'dasar_putusan' => 'Penerimaan belum memiliki timestamp sah.',
+            ])
+            ->assertSessionHasErrors('keputusan');
+
+        $this->assertSame(DisputeStatus::DIPROSES, $disputeNullTimestamp->fresh()->status);
+        $this->assertNull($disputeNullTimestamp->fresh()->putusan);
+        $this->assertSame(OrderStatus::SENGKETA, $orderNullTimestamp->fresh()->status);
+        $this->assertSame(AdjustmentStatus::TIDAK_ADA, $receiptNullTimestamp->fresh()->status_penyesuaian);
+        $this->assertSame('0.00', $receiptNullTimestamp->fresh()->nilai_penyesuaian_rp);
+        $this->assertDatabaseMissing('order_status_history', [
+            'purchase_orders_id_purchase_order' => $orderNullTimestamp->id_purchase_order,
+            'ke' => OrderStatus::SELESAI->value,
+        ]);
+        $this->assertDatabaseMissing('audit_logs', [
+            'auditable_type' => 'disputes',
+            'auditable_id' => $disputeNullTimestamp->id_dispute,
+            'aksi' => 'dispute.resolved',
+        ]);
+    }
 }
