@@ -42,8 +42,13 @@ class InspectionEvaluator
      *
      * @return LengthAwarePaginator<int, Inspection>
      */
-    public function getInspectionsForReportList(User $user, ?string $reportStatus = null, int $perPage = 10): LengthAwarePaginator
-    {
+    public function getInspectionsForReportList(
+        User $user,
+        ?string $reportStatus = null,
+        int $perPage = 10,
+        ?string $search = null,
+        ?string $outcome = null
+    ): LengthAwarePaginator {
         $query = Inspection::query()
             ->with([
                 'purchaseOrder.seller',
@@ -63,6 +68,30 @@ class InspectionEvaluator
             $query->whereHas('result', fn ($q) => $q->where('status', InspectionResultStatus::DRAF->value));
         } elseif ($reportStatus === InspectionResultStatus::FINAL->value) {
             $query->whereHas('result', fn ($q) => $q->where('status', InspectionResultStatus::FINAL->value));
+        }
+
+        if (in_array($outcome, [InspectionOutcome::LULUS->value, InspectionOutcome::GAGAL->value], true)) {
+            $query->whereHas('result', fn ($q) => $q->where('hasil', $outcome));
+        }
+
+        $trimmedSearch = is_string($search) ? trim($search) : '';
+        if ($trimmedSearch !== '') {
+            $cleanedNumber = preg_replace('/^po[\s#\-_]*/i', '', $trimmedSearch);
+            $poId = is_string($cleanedNumber) && $cleanedNumber !== '' && ctype_digit($cleanedNumber)
+                ? (int) $cleanedNumber
+                : null;
+
+            $query->where(function ($q) use ($trimmedSearch, $poId): void {
+                if ($poId !== null) {
+                    $q->where('purchase_orders_id_purchase_order', $poId);
+                } else {
+                    $q->where('purchase_orders_id_purchase_order', 'like', "%{$trimmedSearch}%");
+                }
+
+                $q->orWhereHas('purchaseOrder.seller', fn ($sq) => $sq->where('nama', 'like', "%{$trimmedSearch}%"))
+                    ->orWhereHas('purchaseOrder.buyer', fn ($bq) => $bq->where('nama', 'like', "%{$trimmedSearch}%"))
+                    ->orWhereHas('purchaseOrder.rfqContract.listing.category', fn ($cq) => $cq->where('nama', 'like', "%{$trimmedSearch}%"));
+            });
         }
 
         return $query->orderByDesc('id_inspection')

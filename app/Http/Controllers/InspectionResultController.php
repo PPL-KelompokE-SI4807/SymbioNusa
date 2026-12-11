@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\InspectionEvidenceSource;
+use App\Enums\InspectionOutcome;
 use App\Enums\InspectionResultStatus;
 use App\Http\Requests\StoreInspectionResultRequest;
 use App\Models\Inspection;
@@ -37,15 +38,29 @@ class InspectionResultController extends Controller
         ];
         $statusFilter = in_array($status, $allowedFilters, true) ? $status : null;
 
+        $outcome = strtoupper((string) $request->query('hasil', ''));
+        $allowedOutcomes = [
+            InspectionOutcome::LULUS->value,
+            InspectionOutcome::GAGAL->value,
+        ];
+        $outcomeFilter = in_array($outcome, $allowedOutcomes, true) ? $outcome : null;
+
+        $rawSearch = $request->query('search');
+        $search = is_string($rawSearch) && trim($rawSearch) !== '' ? trim($rawSearch) : null;
+
         $inspections = $this->evaluator->getInspectionsForReportList(
             user: $request->user(),
             reportStatus: $statusFilter,
-            perPage: 10
+            perPage: 10,
+            search: $search,
+            outcome: $outcomeFilter
         );
 
         return view('inspector.reports.index', [
             'inspections' => $inspections,
             'currentStatus' => $statusFilter,
+            'currentOutcome' => $outcomeFilter,
+            'search' => $search,
         ]);
     }
 

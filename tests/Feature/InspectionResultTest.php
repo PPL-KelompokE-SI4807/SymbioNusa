@@ -661,4 +661,76 @@ class InspectionResultTest extends TestCase
         $response->assertSee('Tidak lolos');
         $response->assertSee(route('inspector.reports.show', $this->inspection));
     }
+
+    public function test_pencarian_dan_filter_hasil_mutu_pada_daftar_laporan_berfungsi(): void
+    {
+        $specialSeller = Company::factory()->seller()->create(['nama' => 'PT Kertas Nusantara Unik']);
+        $specialCategory = Category::factory()->create(['nama' => 'Karton Bergelombang Khusus']);
+        $specialListing = Listing::factory()->create([
+            'companies_id_company' => $specialSeller->id_company,
+            'categories_id_categories' => $specialCategory->id_categories,
+        ]);
+        $specialContract = RfqContract::factory()->disepakati()->create([
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'listings_id_listings' => $specialListing->id_listings,
+        ]);
+
+        $poLulus = PurchaseOrder::factory()->create([
+            'companies_id_seller' => $specialSeller->id_company,
+            'companies_id_buyer' => $this->buyerCompany->id_company,
+            'rfq_contracts_id_rfq_contract' => $specialContract->id_rfq_contract,
+            'status' => OrderStatus::LOLOS_INSPEKSI,
+        ]);
+        $insLulus = Inspection::factory()->selesai()->create([
+            'purchase_orders_id_purchase_order' => $poLulus->id_purchase_order,
+            'users_id_user' => $this->inspector->id_user,
+        ]);
+        InspectionResult::factory()->lulus()->create([
+            'inspections_id_inspection' => $insLulus->id_inspection,
+        ]);
+
+        $poGagal = PurchaseOrder::factory()->create([
+            'status' => OrderStatus::GAGAL_INSPEKSI,
+        ]);
+        $insGagal = Inspection::factory()->selesai()->create([
+            'purchase_orders_id_purchase_order' => $poGagal->id_purchase_order,
+            'users_id_user' => $this->inspector->id_user,
+        ]);
+        InspectionResult::factory()->gagal()->create([
+            'inspections_id_inspection' => $insGagal->id_inspection,
+        ]);
+
+        // Filter hasil LULUS hanya menampilkan PO lulus
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.index', ['hasil' => 'LULUS']))
+            ->assertOk()
+            ->assertSee('PO #'.$poLulus->id_purchase_order)
+            ->assertDontSee('PO #'.$poGagal->id_purchase_order);
+
+        // Filter hasil GAGAL hanya menampilkan PO gagal
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.index', ['hasil' => 'GAGAL']))
+            ->assertOk()
+            ->assertSee('PO #'.$poGagal->id_purchase_order)
+            ->assertDontSee('PO #'.$poLulus->id_purchase_order);
+
+        // Pencarian berdasarkan nama Seller, kategori material, dan nomor PO
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.index', ['search' => 'Kertas Nusantara Unik']))
+            ->assertOk()
+            ->assertSee('PO #'.$poLulus->id_purchase_order)
+            ->assertDontSee('PO #'.$poGagal->id_purchase_order);
+
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.index', ['search' => 'Karton Bergelombang Khusus']))
+            ->assertOk()
+            ->assertSee('PO #'.$poLulus->id_purchase_order)
+            ->assertDontSee('PO #'.$poGagal->id_purchase_order);
+
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.index', ['search' => 'PO #'.$poGagal->id_purchase_order]))
+            ->assertOk()
+            ->assertSee('PO #'.$poGagal->id_purchase_order)
+            ->assertDontSee('PO #'.$poLulus->id_purchase_order);
+    }
 }

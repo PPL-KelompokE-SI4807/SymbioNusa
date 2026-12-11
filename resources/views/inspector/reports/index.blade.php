@@ -27,32 +27,64 @@
             </x-ui.alert>
         @endif
 
-        {{-- Filter Status Laporan --}}
-        <div class="flex flex-wrap items-center gap-2">
-            <x-ui.button
-                :variant="$currentStatus === null ? 'primary' : 'secondary'"
-                href="{{ route('inspector.reports.index') }}"
-            >
-                Semua
-            </x-ui.button>
-            <x-ui.button
-                :variant="$currentStatus === 'BELUM_DIISI' ? 'primary' : 'secondary'"
-                href="{{ route('inspector.reports.index', ['status' => 'BELUM_DIISI']) }}"
-            >
-                Belum Diisi
-            </x-ui.button>
-            <x-ui.button
-                :variant="$currentStatus === 'DRAF' ? 'primary' : 'secondary'"
-                href="{{ route('inspector.reports.index', ['status' => 'DRAF']) }}"
-            >
-                Draf
-            </x-ui.button>
-            <x-ui.button
-                :variant="$currentStatus === 'FINAL' ? 'primary' : 'secondary'"
-                href="{{ route('inspector.reports.index', ['status' => 'FINAL']) }}"
-            >
-                Final
-            </x-ui.button>
+        {{-- Filter Status Laporan & Pencarian --}}
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div class="flex flex-wrap items-center gap-2">
+                <x-ui.button
+                    :variant="$currentStatus === null ? 'primary' : 'secondary'"
+                    href="{{ route('inspector.reports.index', array_filter(['search' => $search, 'hasil' => $currentOutcome])) }}"
+                >
+                    Semua
+                </x-ui.button>
+                <x-ui.button
+                    :variant="$currentStatus === 'BELUM_DIISI' ? 'primary' : 'secondary'"
+                    href="{{ route('inspector.reports.index', array_filter(['status' => 'BELUM_DIISI', 'search' => $search])) }}"
+                >
+                    Belum Diisi
+                </x-ui.button>
+                <x-ui.button
+                    :variant="$currentStatus === 'DRAF' ? 'primary' : 'secondary'"
+                    href="{{ route('inspector.reports.index', array_filter(['status' => 'DRAF', 'search' => $search])) }}"
+                >
+                    Draf
+                </x-ui.button>
+                <x-ui.button
+                    :variant="$currentStatus === 'FINAL' ? 'primary' : 'secondary'"
+                    href="{{ route('inspector.reports.index', array_filter(['status' => 'FINAL', 'search' => $search, 'hasil' => $currentOutcome])) }}"
+                >
+                    Final
+                </x-ui.button>
+            </div>
+
+            <form method="GET" action="{{ route('inspector.reports.index') }}" class="flex flex-wrap items-center gap-2">
+                @if ($currentStatus)
+                    <input type="hidden" name="status" value="{{ $currentStatus }}" />
+                @endif
+                <div class="w-full sm:w-56">
+                    <x-ui.input
+                        type="search"
+                        name="search"
+                        value="{{ $search ?? '' }}"
+                        placeholder="Cari No. PO, Seller, kategori..."
+                        aria-label="Cari laporan mutu"
+                    />
+                </div>
+                <div class="w-full sm:w-40">
+                    <x-ui.select name="hasil" aria-label="Filter hasil mutu">
+                        <option value="">Semua hasil</option>
+                        <option value="LULUS" @selected($currentOutcome === 'LULUS')>Lolos</option>
+                        <option value="GAGAL" @selected($currentOutcome === 'GAGAL')>Tidak lolos</option>
+                    </x-ui.select>
+                </div>
+                <x-ui.button type="submit" variant="secondary">
+                    Filter
+                </x-ui.button>
+                @if ($search || $currentOutcome || $currentStatus)
+                    <x-ui.button variant="text" href="{{ route('inspector.reports.index') }}">
+                        Reset
+                    </x-ui.button>
+                @endif
+            </form>
         </div>
 
         <x-ui.card :padding="false">
