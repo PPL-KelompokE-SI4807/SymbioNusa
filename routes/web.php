@@ -155,6 +155,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{inspection}', [InspectionResultController::class, 'show'])->name('show');
         Route::post('/{inspection}', [InspectionResultController::class, 'save'])->name('save');
         Route::get('/{inspection}/lampiran', [InspectionResultController::class, 'download'])->name('download');
+        Route::get('/{inspection}/bukti-listing/{attachment}', [InspectionResultController::class, 'downloadListingEvidence'])
+            ->name('listing-evidence.download');
     });
 
     // PBI-09 (SYM-13): Listing Sisa Produksi (Seller)

@@ -89,10 +89,21 @@
             <x-ui.card title="Bukti Digital Listing dari Seller">
                 <div class="flex flex-wrap gap-3">
                     @foreach ($listingEvidence as $attachment)
-                        <div class="rounded-sm border border-outline bg-background px-3 py-2 text-body-sm">
-                            <span class="font-medium text-on-surface">{{ str_replace('_', ' ', $attachment->jenis) }}</span>
-                            @if ($attachment->tanggal_pengambilan)
-                                <span class="ml-1 text-on-surface-muted">({{ \App\Support\Format::date($attachment->tanggal_pengambilan) }})</span>
+                        <div class="flex items-center gap-3 rounded-sm border border-outline bg-background px-3 py-2 text-body-sm">
+                            <div>
+                                <span class="font-medium text-on-surface">{{ str_replace('_', ' ', $attachment->jenis) }}</span>
+                                @if ($attachment->tanggal_pengambilan)
+                                    <span class="ml-1 text-on-surface-muted">({{ \App\Support\Format::date($attachment->tanggal_pengambilan) }})</span>
+                                @endif
+                            </div>
+                            @if ($attachment->file_url)
+                                <a
+                                    href="{{ route('inspector.reports.listing-evidence.download', [$inspection, $attachment]) }}"
+                                    class="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                >
+                                    <x-ui.icon name="download" class="size-4" />
+                                    Unduh
+                                </a>
                             @endif
                         </div>
                     @endforeach

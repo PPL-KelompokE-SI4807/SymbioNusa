@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\Inspection;
 use App\Models\InspectionResult;
 use App\Models\Listing;
+use App\Models\ListingAttachment;
 use App\Models\PurchaseOrder;
 use App\Models\RfqContract;
 use App\Models\User;
@@ -592,5 +593,57 @@ class InspectionResultTest extends TestCase
             'dari' => OrderStatus::INSPEKSI->value,
             'ke' => OrderStatus::LOLOS_INSPEKSI->value,
         ]);
+    }
+
+    public function test_unduh_bukti_digital_listing_seller_terotorisasi_dan_tolak_akses_tidak_sah(): void
+    {
+        Storage::fake('public');
+
+        $listingId = $this->purchaseOrder->rfqContract->listings_id_listings;
+        $path = Storage::disk('public')->putFile(
+            'listings/sampel',
+            UploadedFile::fake()->create('sampel-pp.pdf', 100, 'application/pdf')
+        );
+
+        $attachment = ListingAttachment::create([
+            'jenis' => 'FOTO_SAMPEL',
+            'file_url' => $path,
+            'tanggal_pengambilan' => now()->toDateString(),
+            'listings_id_listings' => $listingId,
+            'status' => 'AKTIF',
+        ]);
+
+        $otherListing = Listing::factory()->create([
+            'companies_id_company' => $this->sellerCompany->id_company,
+            'categories_id_categories' => $this->category->id_categories,
+        ]);
+        $otherAttachment = ListingAttachment::create([
+            'jenis' => 'SERTIFIKAT_LAB',
+            'file_url' => $path,
+            'tanggal_pengambilan' => now()->toDateString(),
+            'listings_id_listings' => $otherListing->id_listings,
+            'status' => 'AKTIF',
+        ]);
+
+        $downloadUrl = route('inspector.reports.listing-evidence.download', [$this->inspection, $attachment]);
+
+        // Tautan tampil pada Layar 36 dan dapat diunduh oleh Inspector yang ditugaskan serta Admin
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.show', $this->inspection))
+            ->assertOk()
+            ->assertSee($downloadUrl);
+
+        $this->actingAs($this->inspector)->get($downloadUrl)->assertOk();
+        $this->actingAs($this->admin)->get($downloadUrl)->assertOk();
+
+        // Inspector lain, Seller sebelum laporan FINAL, dan perusahaan luar ditolak (403)
+        $this->actingAs($this->otherInspector)->get($downloadUrl)->assertForbidden();
+        $this->actingAs($this->seller)->get($downloadUrl)->assertForbidden();
+        $this->actingAs($this->outsiderCompanyUser)->get($downloadUrl)->assertForbidden();
+
+        // Lampiran dari listing lain tidak bisa diakses lewat inspeksi ini (404)
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.listing-evidence.download', [$this->inspection, $otherAttachment]))
+            ->assertNotFound();
     }
 }

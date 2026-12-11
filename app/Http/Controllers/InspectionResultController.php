@@ -7,6 +7,7 @@ use App\Enums\InspectionResultStatus;
 use App\Http\Requests\StoreInspectionResultRequest;
 use App\Models\Inspection;
 use App\Models\InspectionResult;
+use App\Models\ListingAttachment;
 use App\Services\Inspector\InspectionEvaluator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -132,5 +133,36 @@ class InspectionResultController extends Controller
         abort_if(! is_string($path) || $path === '' || ! Storage::disk('local')->exists($path), 404, 'Berkas lampiran tidak ditemukan.');
 
         return Storage::disk('local')->download($path, basename($path));
+    }
+
+    /**
+     * Mengunduh bukti digital listing milik Seller yang terkait dengan penugasan inspeksi.
+     */
+    public function downloadListingEvidence(Inspection $inspection, ListingAttachment $attachment): StreamedResponse
+    {
+        $inspection->loadMissing(['purchaseOrder.rfqContract.listing', 'result']);
+        Gate::authorize('viewForInspection', [InspectionResult::class, $inspection]);
+
+        $listingId = $inspection->purchaseOrder?->rfqContract?->listing?->id_listings;
+        abort_if(
+            $listingId === null
+            || (int) $attachment->listings_id_listings !== (int) $listingId
+            || $attachment->status !== 'AKTIF',
+            404,
+            'Bukti digital listing tidak ditemukan untuk penugasan ini.'
+        );
+
+        $path = $attachment->file_url;
+        abort_if(! is_string($path) || $path === '', 404, 'Berkas bukti listing tidak tersedia.');
+
+        if (Storage::disk('local')->exists($path)) {
+            return Storage::disk('local')->download($path, basename($path));
+        }
+
+        if (Storage::disk('public')->exists($path)) {
+            return Storage::disk('public')->download($path, basename($path));
+        }
+
+        abort(404, 'Berkas bukti listing tidak ditemukan.');
     }
 }
