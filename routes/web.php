@@ -10,6 +10,7 @@ use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\CompanyDocumentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandRequestController;
+use App\Http\Controllers\DisputeController;
 use App\Http\Controllers\DocumentVerificationController;
 use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\ImpactFactorController;
@@ -231,6 +232,19 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{goodsReceipt}', [GoodsReceiptController::class, 'show'])->name('show');
         Route::get('/{goodsReceipt}/koreksi', [GoodsReceiptController::class, 'edit'])->name('edit');
         Route::put('/{goodsReceipt}', [GoodsReceiptController::class, 'update'])->name('update');
+    });
+
+    // PBI-13 (SYM-17): Sengketa & Klaim Ketidaksesuaian (Buyer, Seller, Admin)
+    Route::prefix('sengketa')->name('disputes.')->group(function () {
+        Route::get('/', [DisputeController::class, 'index'])->name('index');
+        Route::get('/buat', [DisputeController::class, 'create'])->name('create');
+        Route::post('/', [DisputeController::class, 'store'])->name('store');
+        Route::get('/{dispute}', [DisputeController::class, 'show'])->name('show');
+        Route::post('/{dispute}/tanggapi', [DisputeController::class, 'respond'])->name('respond');
+        Route::post('/{dispute}/putusan', [DisputeController::class, 'resolve'])->name('resolve');
+        Route::delete('/{dispute}', [DisputeController::class, 'withdraw'])->name('withdraw');
+        Route::get('/{dispute}/bukti', [DisputeController::class, 'downloadEvidence'])->name('evidence');
+        Route::get('/{dispute}/tanggapan/{auditLogId}/bukti', [DisputeController::class, 'downloadResponseEvidence'])->name('response-evidence');
     });
 
     // Katalog Material (Publik / Buyer / Semua pengguna terautentikasi)

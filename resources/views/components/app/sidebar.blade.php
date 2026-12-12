@@ -28,7 +28,7 @@
                 ['label' => 'Verifikasi Mitra', 'icon' => 'building', 'route' => 'admin.companies.index', 'active' => 'admin.companies.*'],
                 ['label' => 'Moderasi Listing', 'icon' => 'clipboard', 'route' => 'admin.listings.index', 'active' => 'admin.listings.*'],
                 ['label' => 'Penugasan Inspeksi', 'icon' => 'calendar', 'route' => 'admin.inspections.index', 'active' => 'admin.inspections.*'],
-                ['label' => 'Sengketa & Klaim', 'icon' => 'scale', 'route' => null],
+                ['label' => 'Sengketa & Klaim', 'icon' => 'scale', 'route' => 'disputes.index', 'active' => 'disputes.*'],
             ],
             'PENGAWASAN' => [
                 ['label' => 'Pengawasan DLH', 'icon' => 'eye', 'route' => null],
@@ -49,7 +49,7 @@
                 ['label' => 'Purchase Order', 'icon' => 'file', 'route' => 'po.index', 'active' => 'po.*'],
                 ['label' => 'Invoice', 'icon' => 'receipt', 'route' => 'seller.invoices.manage', 'active' => ['seller.invoices.*', 'seller.payments.*']],
                 ['label' => 'Pengiriman', 'icon' => 'truck', 'route' => 'shipments.index', 'active' => 'shipments.*'],
-                ['label' => 'Sengketa', 'icon' => 'scale', 'route' => null],
+                ['label' => 'Sengketa', 'icon' => 'scale', 'route' => 'disputes.index', 'active' => 'disputes.*'],
             ],
             'AKUN' => [
                 ['label' => 'Profil Perusahaan', 'icon' => 'building', 'route' => 'companies.edit', 'active' => 'companies.*'],
@@ -70,7 +70,7 @@
                 ['label' => 'Purchase Order', 'icon' => 'file', 'route' => 'po.index', 'active' => 'po.*'],
                 ['label' => 'Invoice & Pembayaran', 'icon' => 'receipt', 'route' => 'buyer.invoices.manage', 'active' => 'buyer.invoices.*'],
                 ['label' => 'Penerimaan Barang', 'icon' => 'truck', 'route' => 'goods-receipts.index', 'active' => 'goods-receipts.*'],
-                ['label' => 'Sengketa', 'icon' => 'scale', 'route' => null],
+                ['label' => 'Sengketa', 'icon' => 'scale', 'route' => 'disputes.index', 'active' => 'disputes.*'],
             ],
             'AKUN' => [
                 ['label' => 'Profil Perusahaan', 'icon' => 'building', 'route' => 'companies.edit', 'active' => 'companies.*'],
