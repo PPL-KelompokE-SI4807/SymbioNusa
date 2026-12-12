@@ -12,6 +12,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandRequestController;
 use App\Http\Controllers\DocumentVerificationController;
 use App\Http\Controllers\GoodsReceiptController;
+use App\Http\Controllers\ImpactFactorController;
 use App\Http\Controllers\InspectorProfileController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PaymentController;
@@ -56,6 +57,14 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('/{category}', [CategoryController::class, 'update']);
         Route::post('/{category}/arsip', [CategoryController::class, 'archive'])->name('archive');
         Route::post('/{category}/pulihkan', [CategoryController::class, 'unarchive'])->name('unarchive');
+    });
+
+    Route::prefix('admin/parameter-dampak')->name('admin.impact-factors.')->group(function () {
+        Route::get('/', [ImpactFactorController::class, 'index'])->name('index');
+        Route::get('/versi-baru', [ImpactFactorController::class, 'create'])->name('create');
+        Route::post('/', [ImpactFactorController::class, 'store'])->name('store');
+        Route::get('/{impactFactor}', [ImpactFactorController::class, 'show'])->name('show');
+        Route::post('/{impactFactor}/aktifkan', [ImpactFactorController::class, 'activate'])->name('activate');
     });
 
     // PBI-01 (SYM-5): Registri Inspector & Sertifikasi Kompetensi

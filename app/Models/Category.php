@@ -105,6 +105,8 @@ class Category extends Model
 
     /**
      * Relasi ke faktor dampak lingkungan.
+     *
+     * @return HasMany<ImpactFactor, $this>
      */
     public function impactFactors(): HasMany
     {
