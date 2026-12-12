@@ -778,4 +778,58 @@ class InspectionResultTest extends TestCase
             ->assertSee('Final · Lolos')
             ->assertSee('Final · Tidak lolos');
     }
+
+    public function test_unduh_lampiran_per_parameter_dan_penanganan_404_bila_berkas_tidak_ada(): void
+    {
+        Storage::fake('local');
+
+        // Sebelum laporan ada -> 404
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.download', $this->inspection))
+            ->assertNotFound();
+
+        // Unggah hanya lampiran parameter kadar_air
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::LAB->value,
+            'nilai' => ['kadar_air' => '4.4', 'warna' => 'Bening'],
+            'lampiran_param' => [
+                'kadar_air' => UploadedFile::fake()->create('uji-kadar-air.pdf', 90, 'application/pdf'),
+            ],
+        ])->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        // Unduh lampiran parameter valid -> 200; parameter tak dikenal -> 404
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.download', [$this->inspection, 'param' => 'kadar_air']))
+            ->assertOk();
+
+        $this->actingAs($this->inspector)
+            ->get(route('inspector.reports.download', [$this->inspection, 'param' => 'parameter_tidak_ada']))
+            ->assertNotFound();
+    }
+
+    public function test_layar_36_menampilkan_payload_format_demo_scenario_seeder_dengan_akurat(): void
+    {
+        InspectionResult::create([
+            'inspections_id_inspection' => $this->inspection->id_inspection,
+            'parameter_uji' => [
+                'kadar_air_persen' => 4.7,
+                'kadar_air_maks_persen' => 5.0,
+                'kontaminan' => 'tidak ditemukan',
+                'catatan' => 'Catatan sampel dari seeder demo',
+            ],
+            'sumber_bukti' => InspectionEvidenceSource::FOTO,
+            'hasil' => InspectionOutcome::LULUS,
+            'lampiran_url' => null,
+            'status' => InspectionResultStatus::FINAL,
+        ]);
+
+        $this->actingAs($this->buyer)
+            ->get(route('inspector.reports.show', $this->inspection))
+            ->assertOk()
+            ->assertSee('4.7 %')
+            ->assertSee('Catatan sampel dari seeder demo')
+            ->assertSee('Final')
+            ->assertSee('Lolos');
+    }
 }
