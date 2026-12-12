@@ -178,7 +178,7 @@ class ToleranceEvaluator
                     $this->completionNote($receipt, $eval)
                 );
 
-                // TODO(SYM-16): panggil ImpactCalculator setelah PBI-03 tersedia di staging.
+                // Pencatatan impact_logs dipicu otomatis oleh PurchaseOrderImpactObserver saat PO berubah ke SELESAI.
                 $this->notifyCompany($order->companies_id_seller, 'GOODS_RECEIPT_COMPLETED', [
                     'id_purchase_order' => $order->id_purchase_order,
                     'id_good_receipt' => $receipt->id_good_receipt,
@@ -276,8 +276,6 @@ class ToleranceEvaluator
                     ->where('status', DisputeStatus::DIBUKA->value)
                     ->whereNull('putusan')
                     ->update(['status' => DisputeStatus::DITARIK->value]);
-
-                // TODO(SYM-16): panggil ImpactCalculator setelah PBI-03 tersedia di staging.
             } elseif ($order->status === OrderStatus::SENGKETA) {
                 Dispute::query()
                     ->where('purchase_orders_id_purchase_order', $order->id_purchase_order)
