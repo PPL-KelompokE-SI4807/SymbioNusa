@@ -282,9 +282,9 @@
                     @php($po = $selected->purchaseOrder)
 
                     @can('resolve', $selected)
-                        <x-ui.card title="Putusan Admin" class="min-w-0" data-rise style="--i: 4"
-                                   x-data="{ keputusan: @js(old('keputusan') === DisputeService::DECISION_CANCELLATION && $po->status !== OrderStatus::SELESAI ? DisputeService::DECISION_CANCELLATION : DisputeService::DECISION_ADJUSTMENT) }">
-                            <form method="POST" action="{{ route('disputes.resolve', $selected) }}" class="space-y-4">
+                        <x-ui.card title="Putusan Admin" class="min-w-0" data-rise style="--i: 4">
+                            <form method="POST" action="{{ route('disputes.resolve', $selected) }}" class="space-y-4"
+                                  x-data="{ keputusan: @js(old('keputusan') === DisputeService::DECISION_CANCELLATION && $po->status !== OrderStatus::SELESAI ? DisputeService::DECISION_CANCELLATION : DisputeService::DECISION_ADJUSTMENT) }">
                                 @csrf
 
                                 <x-ui.field label="Putusan" for="keputusan" name="keputusan" helper="Opsi Penggantian barang belum tersedia sementara karena alur pengiriman pengganti masih menunggu keputusan tim." required>
