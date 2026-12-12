@@ -10,12 +10,15 @@ use App\Enums\ToleranceStatus;
 use App\Models\Company;
 use App\Models\Dispute;
 use App\Models\GoodsReceipt;
+use App\Models\ImpactFactor;
 use App\Models\Listing;
 use App\Models\PurchaseOrder;
 use App\Models\RfqContract;
 use App\Models\ShipmentManifest;
 use App\Models\User;
 use App\Services\Dispute\DisputeService;
+use App\Services\ImpactFactor\ImpactFactorService;
+use App\Services\OrderStateMachine;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -53,13 +56,18 @@ class DisputeTest extends TestCase
     /**
      * @param  array<string, mixed>  $poOverrides
      */
-    private function createOrder(array $poOverrides = [], float $listingStokKg = 3000.00): PurchaseOrder
+    private function createOrder(array $poOverrides = [], float $listingStokKg = 3000.00, ?int $categoryId = null): PurchaseOrder
     {
-        $listing = Listing::factory()->create([
+        $listingAttributes = [
             'companies_id_company' => $this->sellerCompany->id_company,
             'volume_kg' => '5000.00',
             'stok_kg' => number_format($listingStokKg, 2, '.', ''),
-        ]);
+        ];
+        if ($categoryId !== null) {
+            $listingAttributes['categories_id_categories'] = $categoryId;
+        }
+
+        $listing = Listing::factory()->create($listingAttributes);
 
         $rfq = RfqContract::factory()->disepakati(2000.0, 5000.0)->create([
             'listings_id_listings' => $listing->id_listings,
@@ -584,7 +592,9 @@ class DisputeTest extends TestCase
             ->assertSee('max-w-full min-w-0', false)
             ->assertSee('Sengketa &amp; Klaim', false)
             ->assertSee('Info order &amp; para pihak', false)
-            ->assertDontSee('&amp;amp;', false);
+            ->assertDontSee('&amp;amp;', false)
+            ->assertDontSee('@js', false)
+            ->assertSee("x-data=\"{ keputusan: 'PENYESUAIAN_HARGA' }\"", false);
 
         $orderForCreateForm = $this->createOrder(['status' => OrderStatus::DITERIMA]);
         $this->attachReceipt($orderForCreateForm);
@@ -684,5 +694,94 @@ class DisputeTest extends TestCase
             'auditable_id' => $disputeNullTimestamp->id_dispute,
             'aksi' => 'dispute.resolved',
         ]);
+    }
+
+    public function test_putusan_penyesuaian_dan_penarikan_sengketa_mencatat_impact_log_otomatis(): void
+    {
+        $factor = ImpactFactor::factory()->create(['aktif' => true]);
+
+        // A. Putusan Penyesuaian harga pada PO SENGKETA mencatat snapshot dampak pertama kali.
+        $orderResolve = $this->createOrder([
+            'status' => OrderStatus::SENGKETA,
+            'volume_kg' => '5100.00',
+            'harga_per_kg' => '600.00',
+            'jarak_km' => '120.00',
+        ], 5000.00, $factor->categories_id_categories);
+        $this->attachReceipt($orderResolve, [
+            'berat_diterima_kg' => '5000.00',
+            'status_toleransi' => ToleranceStatus::DI_LUAR,
+            'status_penyesuaian' => AdjustmentStatus::MENUNGGU,
+        ]);
+        $disputeResolve = Dispute::factory()->diproses()->create([
+            'purchase_orders_id_purchase_order' => $orderResolve->id_purchase_order,
+            'companies_id_company' => $this->buyerCompany->id_company,
+        ]);
+
+        $this->actingAs($this->admin)->post(route('disputes.resolve', $disputeResolve), [
+            'keputusan' => DisputeService::DECISION_ADJUSTMENT,
+            'nilai_penyesuaian_rp' => '60000.00',
+            'dasar_putusan' => 'Penyesuaian harga sesuai realisasi diterima.',
+        ])->assertRedirect(route('disputes.show', $disputeResolve));
+
+        $this->assertSame(OrderStatus::SELESAI, $orderResolve->fresh()->status);
+        $logResolve = $orderResolve->impactLogs()->sole();
+        $this->assertSame($factor->versi, $logResolve->versi_faktor);
+        $this->assertSame('5.000', $logResolve->tonase_ton);
+        $this->assertSame('3750000.00', $logResolve->hemat_seller_rp);
+        $this->assertSame('4500000.00', $logResolve->hemat_buyer_rp);
+        $this->assertSame('5290.00', $logResolve->co2e_net_kg);
+
+        // B. Klaim & putusan ulang pada PO yang sudah SELESAI mempertahankan snapshot dampak lama.
+        $orderAlreadyDone = $this->createOrder([
+            'status' => OrderStatus::DITERIMA,
+            'volume_kg' => '5100.00',
+            'harga_per_kg' => '600.00',
+            'jarak_km' => '120.00',
+        ], 5000.00, $factor->categories_id_categories);
+        $this->attachReceipt($orderAlreadyDone, ['berat_diterima_kg' => '5000.00']);
+        OrderStateMachine::transition($orderAlreadyDone, OrderStatus::SELESAI, $this->admin, 'Selesai awal.');
+        $originalSnapshot = $orderAlreadyDone->impactLogs()->sole()->getAttributes();
+
+        $newerFactor = ImpactFactor::factory()->create([
+            'categories_id_categories' => $factor->categories_id_categories,
+            'versi' => 2,
+            'ef_buang' => '0.8000',
+        ]);
+        app(ImpactFactorService::class)->activate($newerFactor);
+
+        $disputeAfterDone = Dispute::factory()->diproses()->create([
+            'purchase_orders_id_purchase_order' => $orderAlreadyDone->id_purchase_order,
+            'companies_id_company' => $this->buyerCompany->id_company,
+        ]);
+        $this->actingAs($this->admin)->post(route('disputes.resolve', $disputeAfterDone), [
+            'keputusan' => DisputeService::DECISION_ADJUSTMENT,
+            'nilai_penyesuaian_rp' => '50000.00',
+            'dasar_putusan' => 'Penyesuaian lanjutan pasca penerimaan.',
+        ])->assertRedirect();
+
+        $this->assertSame(1, $orderAlreadyDone->impactLogs()->count());
+        $this->assertSame($originalSnapshot, $orderAlreadyDone->impactLogs()->sole()->getAttributes());
+
+        // C. Penarikan tiket manual yang sah (PO SENGKETA -> SELESAI) juga memicu snapshot dampak.
+        $orderWithdraw = $this->createOrder([
+            'status' => OrderStatus::SENGKETA,
+            'volume_kg' => '5100.00',
+            'harga_per_kg' => '600.00',
+            'jarak_km' => '120.00',
+        ], 5000.00, $factor->categories_id_categories);
+        $this->attachReceipt($orderWithdraw, ['berat_diterima_kg' => '5000.00']);
+        $disputeWithdraw = Dispute::factory()->create([
+            'purchase_orders_id_purchase_order' => $orderWithdraw->id_purchase_order,
+            'companies_id_company' => $this->buyerCompany->id_company,
+            'status' => DisputeStatus::DIBUKA,
+        ]);
+
+        $this->actingAs($this->buyer)->delete(route('disputes.withdraw', $disputeWithdraw))
+            ->assertRedirect(route('disputes.show', $disputeWithdraw));
+
+        $this->assertSame(OrderStatus::SELESAI, $orderWithdraw->fresh()->status);
+        $logWithdraw = $orderWithdraw->impactLogs()->sole();
+        $this->assertSame($newerFactor->versi, $logWithdraw->versi_faktor);
+        $this->assertSame('5.000', $logWithdraw->tonase_ton);
     }
 }
