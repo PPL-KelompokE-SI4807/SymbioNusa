@@ -83,6 +83,9 @@
         </div>
 
         <div class="space-y-6">
+            <x-ui.card title="Skor Mitra">
+                <x-review.score :score="$partnerScore" :detailed="true" />
+            </x-ui.card>
             <x-ui.card>
                 <h3 class="text-title-sm text-on-surface font-semibold mb-4 border-b border-border pb-2">
                     Kepatuhan & Dokumen Non-B3

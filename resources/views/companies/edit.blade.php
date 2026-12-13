@@ -42,6 +42,12 @@
             </x-slot:actions>
         </x-ui.page-header>
 
+        @if ($company)
+            <x-ui.card title="Skor Mitra" class="my-6">
+                <x-review.score :score="$partnerScore" :detailed="true" />
+            </x-ui.card>
+        @endif
+
         <form method="POST" action="{{ route('companies.update') }}" class="mb-6">
             @csrf
             @method('PUT')

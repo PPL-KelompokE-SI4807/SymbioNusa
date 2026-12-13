@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use App\Models\Listing;
 use App\Services\Listing\ListingService;
+use App\Services\Review\PartnerScoreService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -14,7 +15,7 @@ class CatalogController extends Controller
         protected ListingService $listingService
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request, PartnerScoreService $scores): View
     {
         $categories = Category::where('status', 'AKTIF')
             ->where('is_b3_prohibited', 0)
@@ -22,18 +23,21 @@ class CatalogController extends Controller
             ->get();
 
         $listings = $this->listingService->getCatalogListings($request->all());
+        $companyIds = $listings->getCollection()->pluck('companies_id_company')->unique()->values()->all();
+        $partnerScores = $scores->forCompanies($companyIds);
 
-        return view('catalog.index', compact('listings', 'categories'));
+        return view('catalog.index', compact('listings', 'categories', 'partnerScores'));
     }
 
-    public function show(Listing $listing): View
+    public function show(Listing $listing, PartnerScoreService $scores): View
     {
         if (! $listing->isPublished() || ! $listing->company?->isVerified()) {
             abort(404);
         }
 
         $listing->load(['category', 'company', 'activeAttachments']);
+        $partnerScore = $scores->forCompany($listing->companies_id_company);
 
-        return view('catalog.show', compact('listing'));
+        return view('catalog.show', compact('listing', 'partnerScore'));
     }
 }

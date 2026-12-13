@@ -16,6 +16,8 @@
         <p class="mt-2 text-body-lg text-on-surface-muted">Atur ulang kata sandi akun SymbioNusa Anda.</p>
     @endif
 
+    <x-auth.session-guard action="menyimpan kata sandi baru" />
+
     <form method="POST" action="{{ route('password.store') }}" class="mt-7 space-y-5" novalidate>
         @csrf
         <input type="hidden" name="token" value="{{ $token }}">

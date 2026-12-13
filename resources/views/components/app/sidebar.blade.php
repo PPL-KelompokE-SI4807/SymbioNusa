@@ -22,17 +22,17 @@
             'MASTER DATA' => [
                 ['label' => 'Registri Inspector', 'icon' => 'shield', 'route' => 'admin.inspectors.index', 'active' => 'admin.inspectors.*'],
                 ['label' => 'Kategori Material', 'icon' => 'layers', 'route' => 'admin.categories.index', 'active' => 'admin.categories.*'],
-                ['label' => 'Parameter Dampak', 'icon' => 'leaf', 'route' => null],
+                ['label' => 'Parameter Dampak', 'icon' => 'leaf', 'route' => 'admin.impact-factors.index', 'active' => 'admin.impact-factors.*'],
             ],
             'VERIFIKASI & TRANSAKSI' => [
                 ['label' => 'Verifikasi Mitra', 'icon' => 'building', 'route' => 'admin.companies.index', 'active' => 'admin.companies.*'],
                 ['label' => 'Moderasi Listing', 'icon' => 'clipboard', 'route' => 'admin.listings.index', 'active' => 'admin.listings.*'],
                 ['label' => 'Penugasan Inspeksi', 'icon' => 'calendar', 'route' => 'admin.inspections.index', 'active' => 'admin.inspections.*'],
-                ['label' => 'Sengketa & Klaim', 'icon' => 'scale', 'route' => null],
+                ['label' => 'Sengketa & Klaim', 'icon' => 'scale', 'route' => 'disputes.index', 'active' => 'disputes.*'],
             ],
             'PENGAWASAN' => [
                 ['label' => 'Pengawasan DLH', 'icon' => 'eye', 'route' => null],
-                ['label' => 'Moderasi Ulasan', 'icon' => 'star', 'route' => null],
+                ['label' => 'Moderasi Ulasan', 'icon' => 'star', 'route' => 'admin.reviews.index', 'active' => 'admin.reviews.*'],
             ],
         ],
         'SELLER' => [
@@ -47,13 +47,13 @@
             'TRANSAKSI' => [
                 ['label' => 'RFQ Masuk', 'icon' => 'chat', 'route' => 'rfq.index', 'active' => 'rfq.*'],
                 ['label' => 'Purchase Order', 'icon' => 'file', 'route' => 'po.index', 'active' => 'po.*'],
-                ['label' => 'Invoice', 'icon' => 'receipt', 'route' => 'seller.invoices.index', 'active' => ['seller.invoices.*', 'seller.payments.*']],
+                ['label' => 'Invoice', 'icon' => 'receipt', 'route' => 'seller.invoices.manage', 'active' => ['seller.invoices.*', 'seller.payments.*']],
                 ['label' => 'Pengiriman', 'icon' => 'truck', 'route' => 'shipments.index', 'active' => 'shipments.*'],
-                ['label' => 'Sengketa', 'icon' => 'scale', 'route' => null],
+                ['label' => 'Sengketa', 'icon' => 'scale', 'route' => 'disputes.index', 'active' => 'disputes.*'],
             ],
             'AKUN' => [
                 ['label' => 'Profil Perusahaan', 'icon' => 'building', 'route' => 'companies.edit', 'active' => 'companies.*'],
-                ['label' => 'Ulasan', 'icon' => 'star', 'route' => null],
+                ['label' => 'Ulasan', 'icon' => 'star', 'route' => 'reviews.index', 'active' => 'reviews.*'],
             ],
         ],
         'BUYER' => [
@@ -68,13 +68,13 @@
             'TRANSAKSI' => [
                 ['label' => 'RFQ & Negosiasi', 'icon' => 'chat', 'route' => 'rfq.index', 'active' => 'rfq.*'],
                 ['label' => 'Purchase Order', 'icon' => 'file', 'route' => 'po.index', 'active' => 'po.*'],
-                ['label' => 'Invoice & Pembayaran', 'icon' => 'receipt', 'route' => 'buyer.invoices.index', 'active' => 'buyer.invoices.*'],
+                ['label' => 'Invoice & Pembayaran', 'icon' => 'receipt', 'route' => 'buyer.invoices.manage', 'active' => 'buyer.invoices.*'],
                 ['label' => 'Penerimaan Barang', 'icon' => 'truck', 'route' => 'goods-receipts.index', 'active' => 'goods-receipts.*'],
-                ['label' => 'Sengketa', 'icon' => 'scale', 'route' => null],
+                ['label' => 'Sengketa', 'icon' => 'scale', 'route' => 'disputes.index', 'active' => 'disputes.*'],
             ],
             'AKUN' => [
                 ['label' => 'Profil Perusahaan', 'icon' => 'building', 'route' => 'companies.edit', 'active' => 'companies.*'],
-                ['label' => 'Ulasan', 'icon' => 'star', 'route' => null],
+                ['label' => 'Ulasan', 'icon' => 'star', 'route' => 'reviews.index', 'active' => 'reviews.*'],
             ],
         ],
         'INSPECTOR' => [

@@ -25,6 +25,8 @@
             Masukkan email akun Anda. Kami kirim tautan untuk membuat kata sandi baru.
         </p>
 
+        <x-auth.session-guard action="mengirim tautan" />
+
         <form method="POST" action="{{ route('password.email') }}" class="mt-7 space-y-5" novalidate>
             @csrf
             <x-ui.field label="Email" for="email" name="email">
