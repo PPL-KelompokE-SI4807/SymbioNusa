@@ -161,7 +161,7 @@ class InspectionResultController extends Controller
         $inspection->loadMissing(['purchaseOrder.rfqContract.listing', 'result']);
         Gate::authorize('viewForInspection', [InspectionResult::class, $inspection]);
 
-        $listingId = $inspection->purchaseOrder?->rfqContract?->listing?->id_listings;
+        $listingId = $inspection->purchaseOrder->rfqContract?->listing?->id_listings;
         abort_if(
             $listingId === null
             || (int) $attachment->listings_id_listings !== (int) $listingId
@@ -171,7 +171,7 @@ class InspectionResultController extends Controller
         );
 
         $path = $attachment->file_url;
-        abort_if(! is_string($path) || $path === '', 404, 'Berkas bukti listing tidak tersedia.');
+        abort_if($path === '', 404, 'Berkas bukti listing tidak tersedia.');
 
         if (Storage::disk('local')->exists($path)) {
             return Storage::disk('local')->download($path, basename($path));

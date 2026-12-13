@@ -89,7 +89,7 @@ class InspectionResultPolicy
             return false;
         }
 
-        if (! in_array($inspection->purchaseOrder?->status, [OrderStatus::DIKONFIRMASI, OrderStatus::INSPEKSI], true)) {
+        if (! in_array($inspection->purchaseOrder->status, [OrderStatus::DIKONFIRMASI, OrderStatus::INSPEKSI], true)) {
             return false;
         }
 
