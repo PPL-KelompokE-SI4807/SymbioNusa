@@ -744,4 +744,155 @@ class SupplyScheduleTest extends TestCase
             'selesai' => $endDate,
         ]);
     }
+
+    public function test_regresi_jadwal_lama_volume_null_diperlakukan_sebagai_nol(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => '100.00',
+        ]);
+
+        $startDate = now()->addDays(2)->toDateString();
+        $endDate = now()->addMonths(2)->toDateString();
+
+        SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => null,
+            'mulai' => $startDate,
+            'selesai' => $endDate,
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        // Jalur HTTP create: record lama NULL dianggap 0 sehingga 60.00 diterima tanpa HTTP 500
+        $this->actingAs($seller)
+            ->post(route('seller.schedules.store'), [
+                'listings_id_listings' => $listing->id_listings,
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => '60.00',
+                'mulai' => $startDate,
+                'selesai' => $endDate,
+            ])
+            ->assertRedirect(route('seller.schedules.index'));
+
+        // Jalur HTTP create melebihi kapasitas tetap ditolak pada volume_per_periode_kg
+        $this->actingAs($seller)
+            ->post(route('seller.schedules.store'), [
+                'listings_id_listings' => $listing->id_listings,
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => '41.00',
+                'mulai' => $startDate,
+                'selesai' => $endDate,
+            ])
+            ->assertSessionHasErrors(['volume_per_periode_kg']);
+
+        // Jalur service di dalam transaksi: sisa kuota tepat 40.00 diterima
+        $serviceSchedule = app(SupplyScheduleService::class)->createSchedule([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::BULANAN->value,
+            'volume_per_periode_kg' => '40.00',
+            'mulai' => $startDate,
+            'selesai' => $endDate,
+        ]);
+
+        $this->assertSame('40.00', number_format((float) $serviceSchedule->volume_per_periode_kg, 2, '.', ''));
+    }
+
+    public function test_regresi_batas_maksimum_decimal_12_2_pada_http_dan_service(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => '9999999999.99',
+        ]);
+
+        $startDate = now()->addDays(2)->toDateString();
+        $endDate = now()->addMonths(2)->toDateString();
+
+        // HTTP create persis di atas batas DECIMAL(12,2) dan angka sangat besar
+        foreach (['10000000000.00', '99999999999999999999999999.00'] as $oversized) {
+            $this->actingAs($seller)
+                ->post(route('seller.schedules.store'), [
+                    'listings_id_listings' => $listing->id_listings,
+                    'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                    'volume_per_periode_kg' => $oversized,
+                    'mulai' => $startDate,
+                    'selesai' => $endDate,
+                ])
+                ->assertSessionHasErrors(['volume_per_periode_kg']);
+        }
+
+        $this->assertDatabaseCount('supply_schedules', 0);
+
+        // Buat jadwal valid untuk menguji jalur HTTP update
+        $schedule = SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => '100.00',
+            'mulai' => $startDate,
+            'selesai' => $endDate,
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        foreach (['10000000000.00', '99999999999999999999999999.00'] as $oversized) {
+            $this->actingAs($seller)
+                ->put(route('seller.schedules.update', $schedule), [
+                    'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                    'volume_per_periode_kg' => $oversized,
+                    'mulai' => $startDate,
+                    'selesai' => $endDate,
+                ])
+                ->assertSessionHasErrors(['volume_per_periode_kg']);
+        }
+
+        $schedule->refresh();
+        $this->assertSame('100.00', number_format((float) $schedule->volume_per_periode_kg, 2, '.', ''));
+
+        // Jalur service langsung juga menolak angka di luar rentang secara terkendali
+        $service = app(SupplyScheduleService::class);
+        foreach (['10000000000.00', '1e25'] as $oversized) {
+            try {
+                $service->createSchedule([
+                    'listings_id_listings' => $listing->id_listings,
+                    'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                    'volume_per_periode_kg' => $oversized,
+                    'mulai' => $startDate,
+                    'selesai' => $endDate,
+                ]);
+                $this->fail('Seharusnya melempar ValidationException untuk volume '.$oversized);
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('volume_per_periode_kg', $e->errors());
+            }
+        }
+    }
+
+    public function test_katalog_buyer_menampilkan_skor_mitra_dan_jadwal_pasokan_setelah_merge(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $buyer = User::factory()->buyer()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => '500.00',
+            'status' => 'PUBLISHED',
+        ]);
+
+        SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => '125.50',
+            'mulai' => now()->addDay()->toDateString(),
+            'selesai' => now()->addMonth()->toDateString(),
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        $this->actingAs($buyer)
+            ->get(route('catalog.index'))
+            ->assertOk()
+            ->assertViewHas('partnerScores');
+
+        $this->actingAs($buyer)
+            ->get(route('catalog.show', $listing))
+            ->assertOk()
+            ->assertViewHasAll(['listing', 'partnerScore', 'schedules'])
+            ->assertSee('Skor Mitra')
+            ->assertSee('125,5 kg');
+    }
 }
