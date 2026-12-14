@@ -40,29 +40,8 @@
                     const trigger = this.stopDialog.triggerEl;
                     this.stopDialog.open = false;
                     this.$nextTick(() => trigger?.focus());
-                },
-                handleStopDialogKeydown(event) {
-                    if (!this.stopDialog.open) return;
-                    if (event.key === 'Escape') {
-                        event.preventDefault();
-                        this.closeStopDialog();
-                        return;
-                    }
-                    if (event.key === 'Tab') {
-                        const first = this.$refs.cancelStopBtn;
-                        const last = this.$refs.confirmStopBtn;
-                        if (!first || !last) return;
-                        if (event.shiftKey && document.activeElement === first) {
-                            event.preventDefault();
-                            last.focus();
-                        } else if (!event.shiftKey && document.activeElement === last) {
-                            event.preventDefault();
-                            first.focus();
-                        }
-                    }
                 }
             }"
-            @keydown.window="handleStopDialogKeydown($event)"
         >
             <x-ui.page-header
                 title="Jadwal Pasokan Berkala"
@@ -380,19 +359,33 @@
             <div
                 x-show="stopDialog.open"
                 x-cloak
-                class="fixed inset-0 z-50 flex items-center justify-center p-4"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="stop-schedule-title"
-                aria-describedby="stop-schedule-desc"
+                class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6"
             >
                 <div
-                    class="fixed inset-0 bg-ink/40 backdrop-blur-sm"
+                    class="absolute inset-0"
+                    style="background: var(--scrim)"
                     aria-hidden="true"
+                    x-show="stopDialog.open"
+                    x-transition.opacity.duration.200ms
                     @click="closeStopDialog()"
                 ></div>
 
-                <div class="relative z-10 w-full max-w-md rounded-[20px] border border-line bg-surface p-6 shadow-xl">
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="stop-schedule-title"
+                    aria-describedby="stop-schedule-desc"
+                    x-trap.noscroll="stopDialog.open"
+                    x-show="stopDialog.open"
+                    x-transition:enter="kaca-spring"
+                    x-transition:enter-start="opacity-0 translate-y-10 scale-[.98]"
+                    x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                    x-transition:leave="transition duration-200 ease-in"
+                    x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                    x-transition:leave-end="opacity-0 translate-y-8"
+                    @keydown.escape.prevent="closeStopDialog()"
+                    class="glass-strong relative z-10 w-full max-w-md rounded-t-[26px] p-6 text-ink sm:rounded-[26px]"
+                >
                     <h2 id="stop-schedule-title" class="text-title-md font-bold text-ink">
                         Hentikan jadwal pasokan?
                     </h2>
