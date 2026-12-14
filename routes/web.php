@@ -3,17 +3,22 @@
 use App\Http\Controllers\Admin\CompanyVerificationController;
 use App\Http\Controllers\Admin\InspectionAssignmentController;
 use App\Http\Controllers\Admin\ListingModerationController;
+use App\Http\Controllers\Admin\ReviewModerationController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\CompanyDocumentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemandRequestController;
+use App\Http\Controllers\DisputeController;
 use App\Http\Controllers\DocumentVerificationController;
 use App\Http\Controllers\GoodsReceiptController;
+use App\Http\Controllers\ImpactFactorController;
 use App\Http\Controllers\InspectorProfileController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\RfqController;
 use App\Http\Controllers\Seller\ListingController;
 use App\Http\Controllers\Seller\SupplyScheduleController;
@@ -56,6 +61,14 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{category}/pulihkan', [CategoryController::class, 'unarchive'])->name('unarchive');
     });
 
+    Route::prefix('admin/parameter-dampak')->name('admin.impact-factors.')->group(function () {
+        Route::get('/', [ImpactFactorController::class, 'index'])->name('index');
+        Route::get('/versi-baru', [ImpactFactorController::class, 'create'])->name('create');
+        Route::post('/', [ImpactFactorController::class, 'store'])->name('store');
+        Route::get('/{impactFactor}', [ImpactFactorController::class, 'show'])->name('show');
+        Route::post('/{impactFactor}/aktifkan', [ImpactFactorController::class, 'activate'])->name('activate');
+    });
+
     // PBI-01 (SYM-5): Registri Inspector & Sertifikasi Kompetensi
     Route::prefix('admin/inspector')->name('admin.inspectors.')->group(function () {
         Route::get('/', [InspectorProfileController::class, 'index'])->name('index');
@@ -94,6 +107,23 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{po}/confirm', [PurchaseOrderController::class, 'confirm'])->name('confirm')->middleware('company.verified');
         Route::post('/{po}/reject', [PurchaseOrderController::class, 'reject'])->name('reject');
         Route::post('/{po}/cancel', [PurchaseOrderController::class, 'cancel'])->name('cancel');
+    });
+
+    // PBI-06 (SYM-10): pengelolaan invoice
+    Route::prefix('seller/invoices')->name('seller.invoices.')->group(function () {
+        Route::get('/daftar', [InvoiceController::class, 'sellerIndex'])->name('manage');
+        Route::get('/terbitkan', [InvoiceController::class, 'create'])->name('create');
+        Route::post('/terbitkan', [InvoiceController::class, 'store'])->name('store');
+        Route::post('/{invoice}/void', [InvoiceController::class, 'void'])->name('void');
+    });
+
+    Route::prefix('invoices')->name('invoices.')->group(function () {
+        Route::get('/{invoice}', [InvoiceController::class, 'show'])->name('show');
+        Route::get('/{invoice}/pdf', [InvoiceController::class, 'download'])->name('download');
+    });
+
+    Route::prefix('buyer/invoices')->name('buyer.invoices.')->group(function () {
+        Route::get('/daftar', [InvoiceController::class, 'buyerIndex'])->name('manage');
     });
 
     // PBI-07: Verifikasi Pembayaran (Buyer & Seller)
@@ -176,6 +206,19 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{listing}/turunkan', [ListingModerationController::class, 'archive'])->name('archive');
     });
 
+    Route::prefix('admin/moderasi-ulasan')->name('admin.reviews.')->group(function () {
+        Route::get('/', [ReviewModerationController::class, 'index'])->name('index');
+        Route::delete('/{review}', [ReviewModerationController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::name('reviews.')->group(function () {
+        Route::get('/ulasan', [ReviewController::class, 'index'])->name('index');
+        Route::get('/ulasan/{review}', [ReviewController::class, 'show'])->name('show');
+        Route::put('/ulasan/{review}', [ReviewController::class, 'update'])->name('update');
+        Route::get('/po/{purchaseOrder}/ulasan', [ReviewController::class, 'create'])->name('create');
+        Route::post('/po/{purchaseOrder}/ulasan', [ReviewController::class, 'store'])->name('store');
+    });
+
     // PBI-11 (SYM-15): Pengiriman & Manifes Angkut (Seller mengelola; Buyer, Admin, Inspector melihat)
     Route::prefix('pengiriman')->name('shipments.')->group(function () {
         Route::get('/', [ShipmentController::class, 'index'])->name('index');
@@ -200,6 +243,19 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{goodsReceipt}', [GoodsReceiptController::class, 'show'])->name('show');
         Route::get('/{goodsReceipt}/koreksi', [GoodsReceiptController::class, 'edit'])->name('edit');
         Route::put('/{goodsReceipt}', [GoodsReceiptController::class, 'update'])->name('update');
+    });
+
+    // PBI-13 (SYM-17): Sengketa & Klaim Ketidaksesuaian (Buyer, Seller, Admin)
+    Route::prefix('sengketa')->name('disputes.')->group(function () {
+        Route::get('/', [DisputeController::class, 'index'])->name('index');
+        Route::get('/buat', [DisputeController::class, 'create'])->name('create');
+        Route::post('/', [DisputeController::class, 'store'])->name('store');
+        Route::get('/{dispute}', [DisputeController::class, 'show'])->name('show');
+        Route::post('/{dispute}/tanggapi', [DisputeController::class, 'respond'])->name('respond');
+        Route::post('/{dispute}/putusan', [DisputeController::class, 'resolve'])->name('resolve');
+        Route::delete('/{dispute}', [DisputeController::class, 'withdraw'])->name('withdraw');
+        Route::get('/{dispute}/bukti', [DisputeController::class, 'downloadEvidence'])->name('evidence');
+        Route::get('/{dispute}/tanggapan/{auditLogId}/bukti', [DisputeController::class, 'downloadResponseEvidence'])->name('response-evidence');
     });
 
     // Katalog Material (Publik / Buyer / Semua pengguna terautentikasi)

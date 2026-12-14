@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\InvoiceStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -46,6 +47,18 @@ class Invoice extends Model
             'total' => 'decimal:2',
             'jatuh_tempo' => 'date',
         ];
+    }
+
+    public function invoiceStatus(): InvoiceStatus
+    {
+        return InvoiceStatus::from($this->status);
+    }
+
+    public function isOverdue(string $today): bool
+    {
+        return $this->invoiceStatus() === InvoiceStatus::TERBIT
+            && $this->jatuh_tempo !== null
+            && $this->jatuh_tempo->toDateString() < $today;
     }
 
     /**

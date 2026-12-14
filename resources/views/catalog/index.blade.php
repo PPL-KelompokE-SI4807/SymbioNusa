@@ -74,6 +74,7 @@
 
                     <div class="text-body-xs text-on-surface-muted mb-4">
                         Penyedia: <span class="font-medium text-on-surface">{{ $listing->company?->nama ?? 'Mitra Terverifikasi' }}</span>
+                        <x-review.score :score="$partnerScores[$listing->companies_id_company] ?? null" />
                     </div>
 
                     <div class="bg-surface-muted p-3 rounded-md mb-4 space-y-1">

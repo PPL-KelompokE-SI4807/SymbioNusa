@@ -31,7 +31,7 @@
                     @php
                         $payment = $invoice->latestPayment;
                         $po = $invoice->purchaseOrder;
-                        $isMenunggu = $payment && ($payment->status_verifikasi?->value === 'MENUNGGU' || $payment->status_verifikasi === 'MENUNGGU');
+                        $isMenunggu = $invoice->status === 'TERBIT' && $payment && ($payment->status_verifikasi?->value === 'MENUNGGU' || $payment->status_verifikasi === 'MENUNGGU');
                     @endphp
                     <li class="flex items-start gap-3 px-[18px] py-4 sm:px-6">
                         <div class="min-w-0 flex-1">
@@ -80,7 +80,7 @@
                 @php
                     $payment = $invoice->latestPayment;
                     $po = $invoice->purchaseOrder;
-                    $isMenunggu = $payment && ($payment->status_verifikasi?->value === 'MENUNGGU' || $payment->status_verifikasi === 'MENUNGGU');
+                    $isMenunggu = $invoice->status === 'TERBIT' && $payment && ($payment->status_verifikasi?->value === 'MENUNGGU' || $payment->status_verifikasi === 'MENUNGGU');
                 @endphp
                 <tr class="h-14 border-t border-outline-hairline hover:bg-surface-muted/60">
                     <td class="px-4 py-3 text-dash-row tabular-nums text-on-surface">
