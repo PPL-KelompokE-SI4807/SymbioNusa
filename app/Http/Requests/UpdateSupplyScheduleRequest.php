@@ -29,7 +29,7 @@ class UpdateSupplyScheduleRequest extends FormRequest
     {
         return [
             'frekuensi' => ['required', Rule::enum(SupplyFrequency::class)],
-            'volume_per_periode_kg' => ['required', 'numeric', 'min:0.01'],
+            'volume_per_periode_kg' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'mulai' => ['required', 'date'],
             'selesai' => ['nullable', 'date', 'after_or_equal:mulai'],
         ];

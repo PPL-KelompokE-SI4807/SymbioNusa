@@ -44,13 +44,14 @@ trait ValidatesSupplySchedule
             return;
         }
 
-        $volumePerPeriod = (float) $this->input('volume_per_periode_kg');
-        $announcedCapacity = (float) $listing->volume_kg;
+        $service = app(SupplyScheduleService::class);
+        $volumePerPeriodCentikg = $service->toCentikg((string) $this->input('volume_per_periode_kg'));
+        $announcedCapacityCentikg = $service->toCentikg($listing->volume_kg);
 
-        if ($volumePerPeriod > $announcedCapacity) {
+        if ($volumePerPeriodCentikg > $announcedCapacityCentikg) {
             $validator->errors()->add(
                 'volume_per_periode_kg',
-                'Volume per periode tidak boleh melebihi kapasitas listing yang diumumkan ('.Format::kgDecimal($announcedCapacity).').'
+                'Volume per periode tidak boleh melebihi kapasitas listing yang diumumkan ('.Format::kgDecimal($service->fromCentikg($announcedCapacityCentikg)).').'
             );
 
             return;
@@ -66,18 +67,18 @@ trait ValidatesSupplySchedule
             ? Carbon::parse((string) $this->input('selesai'))->startOfDay()
             : null;
 
-        $otherActiveVolume = app(SupplyScheduleService::class)->calculateOverlappingActiveVolume(
+        $otherActiveVolumeCentikg = $service->calculateOverlappingActiveVolumeCentikg(
             $listing->id_listings,
             $newStart,
             $newEnd,
             $excludeScheduleId
         );
 
-        if (($otherActiveVolume + $volumePerPeriod) > $announcedCapacity) {
-            $remaining = max(0, $announcedCapacity - $otherActiveVolume);
+        if (($otherActiveVolumeCentikg + $volumePerPeriodCentikg) > $announcedCapacityCentikg) {
+            $remainingCentikg = max(0, $announcedCapacityCentikg - $otherActiveVolumeCentikg);
             $validator->errors()->add(
                 'volume_per_periode_kg',
-                'Total volume jadwal aktif pada periode yang sama melebihi kapasitas listing (sisa kuota jadwal tersedia: '.Format::kgDecimal($remaining).').'
+                'Total volume jadwal aktif pada periode yang sama melebihi kapasitas listing (sisa kuota jadwal tersedia: '.Format::kgDecimal($service->fromCentikg($remainingCentikg)).').'
             );
         }
     }
@@ -95,6 +96,7 @@ trait ValidatesSupplySchedule
             'volume_per_periode_kg.required' => 'Volume per periode wajib diisi.',
             'volume_per_periode_kg.numeric' => 'Volume per periode harus berupa angka.',
             'volume_per_periode_kg.min' => 'Volume per periode minimal 0,01 kg.',
+            'volume_per_periode_kg.decimal' => 'Volume per periode maksimal 2 angka di belakang koma.',
             'mulai.required' => 'Tanggal mulai wajib diisi.',
             'mulai.date' => 'Format tanggal mulai tidak valid.',
             'mulai.after_or_equal' => 'Tanggal mulai tidak boleh sebelum hari ini.',

@@ -34,15 +34,19 @@ class SupplyScheduleService
 
             $this->assertCapacityWithinLimit(
                 $listing,
-                (float) $data['volume_per_periode_kg'],
+                $data['volume_per_periode_kg'],
                 $newStart,
                 $newEnd
+            );
+
+            $normalizedVolume = $this->formatCentikgForStorage(
+                $this->toCentikg($data['volume_per_periode_kg'])
             );
 
             return SupplySchedule::create([
                 'listings_id_listings' => $listing->id_listings,
                 'frekuensi' => $data['frekuensi'],
-                'volume_per_periode_kg' => $data['volume_per_periode_kg'],
+                'volume_per_periode_kg' => $normalizedVolume,
                 'mulai' => $data['mulai'],
                 'selesai' => $data['selesai'] ?? null,
                 'status' => SupplyScheduleStatus::AKTIF->value,
@@ -82,15 +86,19 @@ class SupplyScheduleService
 
             $this->assertCapacityWithinLimit(
                 $listing,
-                (float) $data['volume_per_periode_kg'],
+                $data['volume_per_periode_kg'],
                 $newStart,
                 $newEnd,
                 $locked->id_supply_schedule
             );
 
+            $normalizedVolume = $this->formatCentikgForStorage(
+                $this->toCentikg($data['volume_per_periode_kg'])
+            );
+
             $locked->update([
                 'frekuensi' => $data['frekuensi'],
-                'volume_per_periode_kg' => $data['volume_per_periode_kg'],
+                'volume_per_periode_kg' => $normalizedVolume,
                 'mulai' => $data['mulai'],
                 'selesai' => $data['selesai'] ?? null,
             ]);
@@ -104,7 +112,7 @@ class SupplyScheduleService
      */
     public function assertCapacityWithinLimit(
         Listing $listing,
-        float $volumePerPeriod,
+        int|float|string $volumePerPeriod,
         Carbon $newStart,
         ?Carbon $newEnd,
         ?int $excludeScheduleId = null
@@ -115,15 +123,16 @@ class SupplyScheduleService
             ]);
         }
 
-        $announcedCapacity = (float) $listing->volume_kg;
+        $announcedCapacityCentikg = $this->toCentikg($listing->volume_kg);
+        $volumePerPeriodCentikg = $this->toCentikg($volumePerPeriod);
 
-        if ($volumePerPeriod > $announcedCapacity) {
+        if ($volumePerPeriodCentikg > $announcedCapacityCentikg) {
             throw ValidationException::withMessages([
-                'volume_per_periode_kg' => 'Volume per periode tidak boleh melebihi kapasitas listing yang diumumkan ('.Format::kgDecimal($announcedCapacity).').',
+                'volume_per_periode_kg' => 'Volume per periode tidak boleh melebihi kapasitas listing yang diumumkan ('.Format::kgDecimal($this->fromCentikg($announcedCapacityCentikg)).').',
             ]);
         }
 
-        $otherActiveVolume = $this->calculateOverlappingActiveVolume(
+        $otherActiveVolumeCentikg = $this->calculateOverlappingActiveVolumeCentikg(
             $listing->id_listings,
             $newStart,
             $newEnd,
@@ -131,13 +140,47 @@ class SupplyScheduleService
             lockForUpdate: true
         );
 
-        if (($otherActiveVolume + $volumePerPeriod) > $announcedCapacity) {
-            $remaining = max(0, $announcedCapacity - $otherActiveVolume);
+        if (($otherActiveVolumeCentikg + $volumePerPeriodCentikg) > $announcedCapacityCentikg) {
+            $remainingCentikg = max(0, $announcedCapacityCentikg - $otherActiveVolumeCentikg);
 
             throw ValidationException::withMessages([
-                'volume_per_periode_kg' => 'Total volume jadwal aktif pada periode yang sama melebihi kapasitas listing (sisa kuota jadwal tersedia: '.Format::kgDecimal($remaining).').',
+                'volume_per_periode_kg' => 'Total volume jadwal aktif pada periode yang sama melebihi kapasitas listing (sisa kuota jadwal tersedia: '.Format::kgDecimal($this->fromCentikg($remainingCentikg)).').',
             ]);
         }
+    }
+
+    public function toCentikg(int|float|string $kg): int
+    {
+        if (is_int($kg)) {
+            return $kg * 100;
+        }
+
+        $raw = is_string($kg) ? trim($kg) : number_format($kg, 6, '.', '');
+        if (preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', $raw, $matches) === 1) {
+            $sign = $matches[1] === '-' ? -1 : 1;
+            $whole = (int) $matches[2];
+            $fraction = $matches[3] ?? '';
+            $padded = str_pad($fraction, 3, '0');
+            $centiPart = (int) substr($padded, 0, 2);
+            $roundUp = (int) $padded[2] >= 5 ? 1 : 0;
+
+            return $sign * ($whole * 100 + $centiPart + $roundUp);
+        }
+
+        return (int) round((float) $kg * 100);
+    }
+
+    public function fromCentikg(int $centikg): float
+    {
+        return $centikg / 100;
+    }
+
+    private function formatCentikgForStorage(int $centikg): string
+    {
+        $sign = $centikg < 0 ? '-' : '';
+        $abs = abs($centikg);
+
+        return sprintf('%s%d.%02d', $sign, intdiv($abs, 100), $abs % 100);
     }
 
     public function calculateOverlappingActiveVolume(
@@ -147,6 +190,22 @@ class SupplyScheduleService
         ?int $excludeScheduleId = null,
         bool $lockForUpdate = false
     ): float {
+        return $this->fromCentikg($this->calculateOverlappingActiveVolumeCentikg(
+            $listingId,
+            $newStart,
+            $newEnd,
+            $excludeScheduleId,
+            $lockForUpdate
+        ));
+    }
+
+    public function calculateOverlappingActiveVolumeCentikg(
+        int $listingId,
+        Carbon $newStart,
+        ?Carbon $newEnd,
+        ?int $excludeScheduleId = null,
+        bool $lockForUpdate = false
+    ): int {
         $query = SupplySchedule::query()
             ->where('listings_id_listings', $listingId)
             ->where('status', SupplyScheduleStatus::AKTIF->value)
@@ -156,7 +215,7 @@ class SupplyScheduleService
             $query->lockForUpdate();
         }
 
-        return (float) $query->get()
+        return $query->get()
             ->filter(function (SupplySchedule $other) use ($newStart, $newEnd): bool {
                 $otherStart = $other->mulai?->copy()->startOfDay();
                 $otherEnd = $other->selesai?->copy()->startOfDay();
@@ -170,7 +229,7 @@ class SupplyScheduleService
 
                 return $startsBeforeOtherEnds && $otherStartsBeforeNewEnds;
             })
-            ->sum(fn (SupplySchedule $other): float => (float) $other->volume_per_periode_kg);
+            ->sum(fn (SupplySchedule $other): int => $this->toCentikg($other->volume_per_periode_kg));
     }
 
     public function stopSchedule(SupplySchedule $schedule): SupplySchedule
