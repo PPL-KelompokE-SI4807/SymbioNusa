@@ -153,7 +153,8 @@ class PurchaseOrderController extends Controller
             'buyer',
             'statusHistory.user',
             'invoice',
-            'inspections',
+            'inspections.result',
+            'inspections.purchaseOrder',
         ]);
 
         return view('po.show', compact('po'));

@@ -1083,4 +1083,54 @@ class InspectionResultTest extends TestCase
                 ->count()
         );
     }
+
+    public function test_detail_po_menampilkan_tautan_laporan_mutu_hanya_saat_final_dan_sesuai_policy(): void
+    {
+        $reportUrl = route('inspector.reports.show', $this->inspection);
+        $poUrl = route('po.show', $this->purchaseOrder);
+
+        // Saat laporan masih DRAF: tautan tersembunyi di detail PO dan akses langsung ditolak Policy
+        $draft = InspectionResult::factory()->draf()->create([
+            'inspections_id_inspection' => $this->inspection->id_inspection,
+        ]);
+
+        foreach ([$this->seller, $this->buyer] as $party) {
+            $this->actingAs($party)
+                ->get($poUrl)
+                ->assertOk()
+                ->assertDontSee('Lihat laporan mutu')
+                ->assertDontSee($reportUrl);
+
+            $this->actingAs($party)
+                ->get($reportUrl)
+                ->assertForbidden();
+        }
+
+        // Setelah laporan berstatus FINAL: tautan tampil untuk Seller dan Buyer terkait
+        $draft->update([
+            'status' => InspectionResultStatus::FINAL,
+            'hasil' => InspectionOutcome::LULUS,
+        ]);
+
+        foreach ([$this->seller, $this->buyer] as $party) {
+            $this->actingAs($party)
+                ->get($poUrl)
+                ->assertOk()
+                ->assertSee('Lihat laporan mutu')
+                ->assertSee($reportUrl);
+
+            $this->actingAs($party)
+                ->get($reportUrl)
+                ->assertOk();
+        }
+
+        // Perusahaan lain tetap ditolak oleh Policy baik pada detail PO maupun akses langsung ke laporan
+        $this->actingAs($this->outsiderCompanyUser)
+            ->get($poUrl)
+            ->assertForbidden();
+
+        $this->actingAs($this->outsiderCompanyUser)
+            ->get($reportUrl)
+            ->assertForbidden();
+    }
 }
