@@ -21,7 +21,9 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Mockery;
 use PHPUnit\Framework\Attributes\Group;
+use RuntimeException;
 use Tests\TestCase;
 
 #[Group('SYM-23')]
@@ -831,5 +833,254 @@ class InspectionResultTest extends TestCase
             ->assertSee('Catatan sampel dari seeder demo')
             ->assertSee('Final')
             ->assertSee('Lolos');
+    }
+
+    public function test_finalisasi_dibatalkan_bila_putfile_lampiran_parameter_mengembalikan_false(): void
+    {
+        $fakeDisk = Storage::fake('local');
+        $diskMock = Mockery::mock($fakeDisk)->makePartial();
+        $diskMock->shouldReceive('putFile')
+            ->once()
+            ->andReturn(false);
+        Storage::set('local', $diskMock);
+
+        $historyCountBefore = DB::table('order_status_history')
+            ->where('purchase_orders_id_purchase_order', $this->purchaseOrder->id_purchase_order)
+            ->count();
+        $notifCountBefore = DB::table('notifications')
+            ->whereIn('jenis', ['INSPEKSI_LOLOS', 'INSPEKSI_GAGAL'])
+            ->count();
+
+        $response = $this->actingAs($this->inspector)
+            ->from(route('inspector.reports.show', $this->inspection))
+            ->post(route('inspector.reports.save', $this->inspection), [
+                'aksi' => 'final',
+                'sumber_bukti' => InspectionEvidenceSource::LAB->value,
+                'nilai' => [
+                    'kadar_air' => '4.5',
+                    'warna' => 'Bening',
+                ],
+                'ringkasan' => 'Coba finalisasi saat storage gagal menulis lampiran parameter.',
+                'lampiran_param' => [
+                    'kadar_air' => UploadedFile::fake()->create('param-gagal.pdf', 80, 'application/pdf'),
+                ],
+            ]);
+
+        $response->assertRedirect(route('inspector.reports.show', $this->inspection));
+        $response->assertSessionHasErrors('lampiran_param.kadar_air');
+
+        $this->assertDatabaseMissing('inspection_results', [
+            'inspections_id_inspection' => $this->inspection->id_inspection,
+        ]);
+
+        $this->inspection->refresh();
+        $this->purchaseOrder->refresh();
+
+        $this->assertSame(Inspection::STATUS_DITUGASKAN, $this->inspection->status);
+        $this->assertSame(OrderStatus::INSPEKSI, $this->purchaseOrder->status);
+        $this->assertSame(
+            $historyCountBefore,
+            DB::table('order_status_history')
+                ->where('purchase_orders_id_purchase_order', $this->purchaseOrder->id_purchase_order)
+                ->count()
+        );
+        $this->assertSame(
+            $notifCountBefore,
+            DB::table('notifications')
+                ->whereIn('jenis', ['INSPEKSI_LOLOS', 'INSPEKSI_GAGAL'])
+                ->count()
+        );
+    }
+
+    public function test_finalisasi_gagal_sebagian_pada_lampiran_utama_membersihkan_file_baru_dan_mempertahankan_lampiran_lama(): void
+    {
+        $fakeDisk = Storage::fake('local');
+
+        // Simpan draf awal dengan lampiran parameter & lampiran utama lama
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => [
+                'kadar_air' => '4.2',
+                'warna' => 'Bening',
+            ],
+            'ringkasan' => 'Draf awal sebelum finalisasi.',
+            'lampiran_param' => [
+                'kadar_air' => UploadedFile::fake()->create('param-lama.pdf', 75, 'application/pdf'),
+            ],
+            'lampiran' => UploadedFile::fake()->create('utama-lama.pdf', 100, 'application/pdf'),
+        ])->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $draftResult = InspectionResult::where('inspections_id_inspection', $this->inspection->id_inspection)->firstOrFail();
+        $oldMainPath = (string) $draftResult->lampiran_url;
+        $oldParamPath = (string) ($draftResult->parameter_uji['items'][0]['lampiran_url'] ?? '');
+
+        $this->assertNotSame('', $oldMainPath);
+        $this->assertNotSame('', $oldParamPath);
+        $this->assertTrue($fakeDisk->exists($oldMainPath));
+        $this->assertTrue($fakeDisk->exists($oldParamPath));
+
+        $historyCountBefore = DB::table('order_status_history')
+            ->where('purchase_orders_id_purchase_order', $this->purchaseOrder->id_purchase_order)
+            ->count();
+        $notifCountBefore = DB::table('notifications')
+            ->whereIn('jenis', ['INSPEKSI_LOLOS', 'INSPEKSI_GAGAL'])
+            ->count();
+
+        // Unggahan pertama (lampiran parameter baru) berhasil ditulis; unggahan kedua (lampiran utama) mengembalikan false
+        $capturedNewParamPath = null;
+        $callCount = 0;
+        $diskMock = Mockery::mock($fakeDisk)->makePartial();
+        $diskMock->shouldReceive('putFile')
+            ->twice()
+            ->andReturnUsing(function (string $path, mixed $file) use ($fakeDisk, &$callCount, &$capturedNewParamPath): string|false {
+                $callCount++;
+                if ($callCount === 1) {
+                    $stored = $fakeDisk->putFile($path, $file);
+                    $capturedNewParamPath = is_string($stored) ? $stored : null;
+
+                    return $stored;
+                }
+
+                return false;
+            });
+        Storage::set('local', $diskMock);
+
+        $response = $this->actingAs($this->inspector)
+            ->from(route('inspector.reports.show', $this->inspection))
+            ->post(route('inspector.reports.save', $this->inspection), [
+                'aksi' => 'final',
+                'sumber_bukti' => InspectionEvidenceSource::LAB->value,
+                'nilai' => [
+                    'kadar_air' => '4.6',
+                    'warna' => 'Putih bersih',
+                ],
+                'ringkasan' => 'Upaya finalisasi gagal sebagian.',
+                'lampiran_param' => [
+                    'kadar_air' => UploadedFile::fake()->create('param-baru.pdf', 80, 'application/pdf'),
+                ],
+                'lampiran' => UploadedFile::fake()->create('utama-baru.pdf', 110, 'application/pdf'),
+            ]);
+
+        $response->assertRedirect(route('inspector.reports.show', $this->inspection));
+        $response->assertSessionHasErrors('lampiran');
+
+        // File baru yang terlanjur ditulis harus dibersihkan; file lama harus tetap ada
+        $this->assertIsString($capturedNewParamPath);
+        $this->assertFalse($fakeDisk->exists($capturedNewParamPath));
+        $this->assertTrue($fakeDisk->exists($oldMainPath));
+        $this->assertTrue($fakeDisk->exists($oldParamPath));
+
+        $draftResult->refresh();
+        $this->inspection->refresh();
+        $this->purchaseOrder->refresh();
+
+        $this->assertSame(InspectionResultStatus::DRAF, $draftResult->status);
+        $this->assertNull($draftResult->hasil);
+        $this->assertSame($oldMainPath, $draftResult->lampiran_url);
+        $this->assertSame($oldParamPath, $draftResult->parameter_uji['items'][0]['lampiran_url'] ?? null);
+        $this->assertSame('Draf awal sebelum finalisasi.', $draftResult->summaryText());
+        $this->assertSame(Inspection::STATUS_DIPROSES, $this->inspection->status);
+        $this->assertSame(OrderStatus::INSPEKSI, $this->purchaseOrder->status);
+        $this->assertSame(
+            $historyCountBefore,
+            DB::table('order_status_history')
+                ->where('purchase_orders_id_purchase_order', $this->purchaseOrder->id_purchase_order)
+                ->count()
+        );
+        $this->assertSame(
+            $notifCountBefore,
+            DB::table('notifications')
+                ->whereIn('jenis', ['INSPEKSI_LOLOS', 'INSPEKSI_GAGAL'])
+                ->count()
+        );
+    }
+
+    public function test_finalisasi_dibatalkan_konsisten_bila_storage_putfile_melempar_exception(): void
+    {
+        $fakeDisk = Storage::fake('local');
+
+        // Simpan draf awal dengan lampiran utama lama
+        $this->actingAs($this->inspector)->post(route('inspector.reports.save', $this->inspection), [
+            'aksi' => 'draf',
+            'sumber_bukti' => InspectionEvidenceSource::FOTO->value,
+            'nilai' => [
+                'kadar_air' => '4.3',
+                'warna' => 'Bening',
+            ],
+            'lampiran' => UploadedFile::fake()->create('utama-lama-exc.pdf', 90, 'application/pdf'),
+        ])->assertRedirect(route('inspector.reports.show', $this->inspection));
+
+        $draftResult = InspectionResult::where('inspections_id_inspection', $this->inspection->id_inspection)->firstOrFail();
+        $oldMainPath = (string) $draftResult->lampiran_url;
+
+        $historyCountBefore = DB::table('order_status_history')
+            ->where('purchase_orders_id_purchase_order', $this->purchaseOrder->id_purchase_order)
+            ->count();
+        $notifCountBefore = DB::table('notifications')
+            ->whereIn('jenis', ['INSPEKSI_LOLOS', 'INSPEKSI_GAGAL'])
+            ->count();
+
+        $capturedNewParamPath = null;
+        $callCount = 0;
+        $diskMock = Mockery::mock($fakeDisk)->makePartial();
+        $diskMock->shouldReceive('putFile')
+            ->twice()
+            ->andReturnUsing(function (string $path, mixed $file) use ($fakeDisk, &$callCount, &$capturedNewParamPath): string {
+                $callCount++;
+                if ($callCount === 1) {
+                    $stored = $fakeDisk->putFile($path, $file);
+                    $capturedNewParamPath = is_string($stored) ? $stored : null;
+
+                    return (string) $stored;
+                }
+
+                throw new RuntimeException('Disk penyimpanan penuh');
+            });
+        Storage::set('local', $diskMock);
+
+        $response = $this->actingAs($this->inspector)
+            ->from(route('inspector.reports.show', $this->inspection))
+            ->post(route('inspector.reports.save', $this->inspection), [
+                'aksi' => 'final',
+                'sumber_bukti' => InspectionEvidenceSource::LAB->value,
+                'nilai' => [
+                    'kadar_air' => '4.5',
+                    'warna' => 'Bening',
+                ],
+                'lampiran_param' => [
+                    'kadar_air' => UploadedFile::fake()->create('param-baru-exc.pdf', 80, 'application/pdf'),
+                ],
+                'lampiran' => UploadedFile::fake()->create('utama-baru-exc.pdf', 110, 'application/pdf'),
+            ]);
+
+        $response->assertRedirect(route('inspector.reports.show', $this->inspection));
+        $response->assertSessionHasErrors('lampiran');
+
+        $this->assertIsString($capturedNewParamPath);
+        $this->assertFalse($fakeDisk->exists($capturedNewParamPath));
+        $this->assertTrue($fakeDisk->exists($oldMainPath));
+
+        $draftResult->refresh();
+        $this->inspection->refresh();
+        $this->purchaseOrder->refresh();
+
+        $this->assertSame(InspectionResultStatus::DRAF, $draftResult->status);
+        $this->assertNull($draftResult->hasil);
+        $this->assertSame($oldMainPath, $draftResult->lampiran_url);
+        $this->assertSame(Inspection::STATUS_DIPROSES, $this->inspection->status);
+        $this->assertSame(OrderStatus::INSPEKSI, $this->purchaseOrder->status);
+        $this->assertSame(
+            $historyCountBefore,
+            DB::table('order_status_history')
+                ->where('purchase_orders_id_purchase_order', $this->purchaseOrder->id_purchase_order)
+                ->count()
+        );
+        $this->assertSame(
+            $notifCountBefore,
+            DB::table('notifications')
+                ->whereIn('jenis', ['INSPEKSI_LOLOS', 'INSPEKSI_GAGAL'])
+                ->count()
+        );
     }
 }

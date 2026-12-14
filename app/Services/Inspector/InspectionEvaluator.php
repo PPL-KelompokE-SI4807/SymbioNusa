@@ -408,19 +408,19 @@ class InspectionEvaluator
 
                     $rowAttachment = $row['lampiran_url'];
                     if (isset($paramFiles[$key]) && $paramFiles[$key] instanceof UploadedFile) {
-                        $uploadedParamPath = Storage::disk('local')->putFile(
-                            "inspections/{$lockedInspection->id_inspection}",
-                            $paramFiles[$key]
+                        $uploadedParamPath = $this->storeAttachmentFile(
+                            inspection: $lockedInspection,
+                            file: $paramFiles[$key],
+                            errorField: "lampiran_param.{$key}",
+                            label: "lampiran parameter {$row['nama']}"
                         );
-                        if (is_string($uploadedParamPath)) {
-                            $newlyStoredPaths[] = $uploadedParamPath;
-                            if (is_string($rowAttachment) && $rowAttachment !== '') {
-                                $replacedPaths[] = $rowAttachment;
-                            }
-                            $rowAttachment = $uploadedParamPath;
-                            if ($firstParamAttachment === null) {
-                                $firstParamAttachment = $rowAttachment;
-                            }
+                        $newlyStoredPaths[] = $uploadedParamPath;
+                        if (is_string($rowAttachment) && $rowAttachment !== '') {
+                            $replacedPaths[] = $rowAttachment;
+                        }
+                        $rowAttachment = $uploadedParamPath;
+                        if ($firstParamAttachment === null) {
+                            $firstParamAttachment = $rowAttachment;
                         }
                     }
 
@@ -472,17 +472,17 @@ class InspectionEvaluator
 
                 $mainAttachmentPath = $existing?->lampiran_url;
                 if (isset($files['lampiran']) && $files['lampiran'] instanceof UploadedFile) {
-                    $uploadedMainPath = Storage::disk('local')->putFile(
-                        "inspections/{$lockedInspection->id_inspection}",
-                        $files['lampiran']
+                    $uploadedMainPath = $this->storeAttachmentFile(
+                        inspection: $lockedInspection,
+                        file: $files['lampiran'],
+                        errorField: 'lampiran',
+                        label: 'lampiran utama laporan'
                     );
-                    if (is_string($uploadedMainPath)) {
-                        $newlyStoredPaths[] = $uploadedMainPath;
-                        if (is_string($mainAttachmentPath) && $mainAttachmentPath !== '') {
-                            $replacedPaths[] = $mainAttachmentPath;
-                        }
-                        $mainAttachmentPath = $uploadedMainPath;
+                    $newlyStoredPaths[] = $uploadedMainPath;
+                    if (is_string($mainAttachmentPath) && $mainAttachmentPath !== '') {
+                        $replacedPaths[] = $mainAttachmentPath;
                     }
+                    $mainAttachmentPath = $uploadedMainPath;
                 } elseif ($mainAttachmentPath === null && is_string($firstParamAttachment)) {
                     $mainAttachmentPath = $firstParamAttachment;
                 }
@@ -584,13 +584,54 @@ class InspectionEvaluator
     }
 
     /**
+     * Menyimpan satu berkas lampiran ke disk privat; batalkan transaksi dengan pesan yang jelas bila gagal.
+     *
+     * @throws ValidationException
+     */
+    private function storeAttachmentFile(
+        Inspection $inspection,
+        UploadedFile $file,
+        string $errorField,
+        string $label
+    ): string {
+        try {
+            $storedPath = Storage::disk('local')->putFile(
+                "inspections/{$inspection->id_inspection}",
+                $file
+            );
+        } catch (Throwable $e) {
+            report($e);
+
+            throw ValidationException::withMessages([
+                $errorField => ["Gagal menyimpan {$label}. Silakan coba unggah kembali."],
+            ]);
+        }
+
+        if (! is_string($storedPath) || $storedPath === '') {
+            throw ValidationException::withMessages([
+                $errorField => ["Gagal menyimpan {$label}. Silakan coba unggah kembali."],
+            ]);
+        }
+
+        return $storedPath;
+    }
+
+    /**
      * @param  list<string>  $paths
      */
     private function deleteLocalFiles(array $paths): void
     {
         foreach (array_unique($paths) as $path) {
-            if ($path !== '' && Storage::disk('local')->exists($path)) {
-                Storage::disk('local')->delete($path);
+            if ($path === '') {
+                continue;
+            }
+
+            try {
+                if (Storage::disk('local')->exists($path)) {
+                    Storage::disk('local')->delete($path);
+                }
+            } catch (Throwable $e) {
+                report($e);
             }
         }
     }
