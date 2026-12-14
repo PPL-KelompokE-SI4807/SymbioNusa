@@ -16,6 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class SupplyScheduleService
 {
+    public const MIN_VOLUME_CENTIKG = 1;
+
+    public const MAX_VOLUME_CENTIKG = 999999999999;
+
     /**
      * @param  array<string, mixed>  $data
      */
@@ -126,6 +130,12 @@ class SupplyScheduleService
         $announcedCapacityCentikg = $this->toCentikg($listing->volume_kg);
         $volumePerPeriodCentikg = $this->toCentikg($volumePerPeriod);
 
+        if ($volumePerPeriodCentikg < self::MIN_VOLUME_CENTIKG) {
+            throw ValidationException::withMessages([
+                'volume_per_periode_kg' => 'Volume per periode minimal 0,01 kg.',
+            ]);
+        }
+
         if ($volumePerPeriodCentikg > $announcedCapacityCentikg) {
             throw ValidationException::withMessages([
                 'volume_per_periode_kg' => 'Volume per periode tidak boleh melebihi kapasitas listing yang diumumkan ('.Format::kgDecimal($this->fromCentikg($announcedCapacityCentikg)).').',
@@ -151,23 +161,57 @@ class SupplyScheduleService
 
     public function toCentikg(int|float|string $kg): int
     {
-        if (is_int($kg)) {
-            return $kg * 100;
+        if (! is_numeric($kg) || (is_float($kg) && ! is_finite($kg))) {
+            throw ValidationException::withMessages([
+                'volume_per_periode_kg' => 'Volume per periode harus berupa angka.',
+            ]);
         }
 
-        $raw = is_string($kg) ? trim($kg) : number_format($kg, 6, '.', '');
-        if (preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', $raw, $matches) === 1) {
-            $sign = $matches[1] === '-' ? -1 : 1;
-            $whole = (int) $matches[2];
-            $fraction = $matches[3] ?? '';
-            $padded = str_pad($fraction, 3, '0');
-            $centiPart = (int) substr($padded, 0, 2);
-            $roundUp = (int) $padded[2] >= 5 ? 1 : 0;
+        $raw = match (true) {
+            is_int($kg) => (string) $kg,
+            is_float($kg) => number_format($kg, 6, '.', ''),
+            default => trim($kg),
+        };
 
-            return $sign * ($whole * 100 + $centiPart + $roundUp);
+        if (preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', $raw, $matches) !== 1) {
+            $asFloat = (float) $kg;
+            if (! is_finite($asFloat) || abs($asFloat) > 9999999999.99) {
+                throw ValidationException::withMessages([
+                    'volume_per_periode_kg' => $asFloat < 0
+                        ? 'Volume per periode minimal 0,01 kg.'
+                        : 'Volume per periode maksimal 9.999.999.999,99 kg.',
+                ]);
+            }
+
+            $raw = number_format($asFloat, 6, '.', '');
+            preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', $raw, $matches);
         }
 
-        return (int) round((float) $kg * 100);
+        $sign = ($matches[1] ?? '') === '-' ? -1 : 1;
+        $wholeStr = ltrim($matches[2] ?? '0', '0');
+
+        if (strlen($wholeStr) > 10) {
+            throw ValidationException::withMessages([
+                'volume_per_periode_kg' => $sign < 0
+                    ? 'Volume per periode minimal 0,01 kg.'
+                    : 'Volume per periode maksimal 9.999.999.999,99 kg.',
+            ]);
+        }
+
+        $whole = (int) ($wholeStr === '' ? '0' : $wholeStr);
+        $fraction = $matches[3] ?? '';
+        $padded = str_pad($fraction, 3, '0');
+        $centiPart = (int) substr($padded, 0, 2);
+        $roundUp = (int) $padded[2] >= 5 ? 1 : 0;
+        $centikg = $sign * ($whole * 100 + $centiPart + $roundUp);
+
+        if ($centikg > self::MAX_VOLUME_CENTIKG) {
+            throw ValidationException::withMessages([
+                'volume_per_periode_kg' => 'Volume per periode maksimal 9.999.999.999,99 kg.',
+            ]);
+        }
+
+        return $centikg;
     }
 
     public function fromCentikg(int $centikg): float
@@ -229,7 +273,7 @@ class SupplyScheduleService
 
                 return $startsBeforeOtherEnds && $otherStartsBeforeNewEnds;
             })
-            ->sum(fn (SupplySchedule $other): int => $this->toCentikg($other->volume_per_periode_kg));
+            ->sum(fn (SupplySchedule $other): int => $other->volume_per_periode_kg === null ? 0 : $this->toCentikg($other->volume_per_periode_kg));
     }
 
     public function stopSchedule(SupplySchedule $schedule): SupplySchedule

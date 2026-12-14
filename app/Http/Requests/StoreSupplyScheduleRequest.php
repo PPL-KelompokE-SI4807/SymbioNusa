@@ -37,7 +37,7 @@ class StoreSupplyScheduleRequest extends FormRequest
         return [
             'listings_id_listings' => ['required', 'integer', 'exists:listings,id_listings'],
             'frekuensi' => ['required', Rule::enum(SupplyFrequency::class)],
-            'volume_per_periode_kg' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
+            'volume_per_periode_kg' => ['required', 'numeric', 'min:0.01', 'max:9999999999.99', 'decimal:0,2'],
             'mulai' => ['required', 'date', 'after_or_equal:today'],
             'selesai' => ['nullable', 'date', 'after_or_equal:mulai'],
         ];

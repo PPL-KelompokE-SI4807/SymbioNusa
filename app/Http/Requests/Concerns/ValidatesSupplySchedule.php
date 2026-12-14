@@ -96,6 +96,7 @@ trait ValidatesSupplySchedule
             'volume_per_periode_kg.required' => 'Volume per periode wajib diisi.',
             'volume_per_periode_kg.numeric' => 'Volume per periode harus berupa angka.',
             'volume_per_periode_kg.min' => 'Volume per periode minimal 0,01 kg.',
+            'volume_per_periode_kg.max' => 'Volume per periode maksimal 9.999.999.999,99 kg.',
             'volume_per_periode_kg.decimal' => 'Volume per periode maksimal 2 angka di belakang koma.',
             'mulai.required' => 'Tanggal mulai wajib diisi.',
             'mulai.date' => 'Format tanggal mulai tidak valid.',
