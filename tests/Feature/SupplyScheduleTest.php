@@ -585,7 +585,11 @@ class SupplyScheduleTest extends TestCase
         $indexResponse->assertOk()
             ->assertDontSee('onsubmit="return confirm', false)
             ->assertDontSee('@js(', false)
+            ->assertDontSee('handleStopDialogKeydown', false)
             ->assertSee('role="dialog"', false)
+            ->assertSee('glass-strong', false)
+            ->assertSee('var(--scrim)', false)
+            ->assertSee('x-trap.noscroll="stopDialog.open"', false)
             ->assertSee('Hentikan jadwal pasokan?')
             ->assertSee('tidak dapat diaktifkan kembali')
             ->assertSee('456,78 kg')
@@ -604,5 +608,140 @@ class SupplyScheduleTest extends TestCase
             ->assertOk()
             ->assertSee('456,78 kg')
             ->assertSee('0,01 kg');
+    }
+
+    public function test_regresi_kapasitas_desimal_eksak_pada_http_create_dan_update(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => '0.30',
+        ]);
+
+        $startDate = now()->addDays(2)->toDateString();
+        $endDate = now()->addMonths(2)->toDateString();
+
+        SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => '0.10',
+            'mulai' => $startDate,
+            'selesai' => $endDate,
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        // Jalur HTTP create: lebih dari 2 angka desimal ditolak
+        $this->actingAs($seller)
+            ->post(route('seller.schedules.store'), [
+                'listings_id_listings' => $listing->id_listings,
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => '0.123',
+                'mulai' => $startDate,
+                'selesai' => $endDate,
+            ])
+            ->assertSessionHasErrors(['volume_per_periode_kg']);
+
+        // Jalur HTTP create: 0.10 + 0.21 = 0.31 > 0.30 ditolak
+        $this->actingAs($seller)
+            ->post(route('seller.schedules.store'), [
+                'listings_id_listings' => $listing->id_listings,
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => '0.21',
+                'mulai' => $startDate,
+                'selesai' => $endDate,
+            ])
+            ->assertSessionHasErrors(['volume_per_periode_kg']);
+
+        // Jalur HTTP create: 0.10 + 0.20 = 0.30 tepat di batas diterima
+        $this->actingAs($seller)
+            ->post(route('seller.schedules.store'), [
+                'listings_id_listings' => $listing->id_listings,
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => '0.20',
+                'mulai' => $startDate,
+                'selesai' => $endDate,
+            ])
+            ->assertRedirect(route('seller.schedules.index'));
+
+        /** @var SupplySchedule $created */
+        $created = SupplySchedule::query()
+            ->where('listings_id_listings', $listing->id_listings)
+            ->orderByDesc('id_supply_schedule')
+            ->firstOrFail();
+
+        $this->assertSame('0.20', number_format((float) $created->volume_per_periode_kg, 2, '.', ''));
+
+        // Jalur HTTP update: lebih dari 2 angka desimal ditolak
+        $this->actingAs($seller)
+            ->put(route('seller.schedules.update', $created), [
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => '0.123',
+                'mulai' => $startDate,
+                'selesai' => $endDate,
+            ])
+            ->assertSessionHasErrors(['volume_per_periode_kg']);
+
+        // Jalur HTTP update: 0.10 + 0.21 = 0.31 > 0.30 ditolak
+        $this->actingAs($seller)
+            ->put(route('seller.schedules.update', $created), [
+                'frekuensi' => SupplyFrequency::MINGGUAN->value,
+                'volume_per_periode_kg' => '0.21',
+                'mulai' => $startDate,
+                'selesai' => $endDate,
+            ])
+            ->assertSessionHasErrors(['volume_per_periode_kg']);
+
+        // Jalur HTTP update: 0.10 + 0.20 = 0.30 tetap diterima (jadwal sendiri dikecualikan)
+        $this->actingAs($seller)
+            ->put(route('seller.schedules.update', $created), [
+                'frekuensi' => SupplyFrequency::BULANAN->value,
+                'volume_per_periode_kg' => '0.20',
+                'mulai' => $startDate,
+                'selesai' => $endDate,
+            ])
+            ->assertRedirect(route('seller.schedules.index'));
+
+        $created->refresh();
+        $this->assertSame('0.20', number_format((float) $created->volume_per_periode_kg, 2, '.', ''));
+        $this->assertSame(SupplyFrequency::BULANAN, $created->frekuensi);
+    }
+
+    public function test_regresi_kapasitas_desimal_eksak_pada_service_setelah_lock(): void
+    {
+        $seller = User::factory()->seller()->create();
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $seller->id_company,
+            'volume_kg' => '0.30',
+        ]);
+
+        $startDate = now()->addDays(2)->toDateString();
+        $endDate = now()->addMonths(2)->toDateString();
+
+        SupplySchedule::factory()->weekly()->create([
+            'listings_id_listings' => $listing->id_listings,
+            'volume_per_periode_kg' => '0.10',
+            'mulai' => $startDate,
+            'selesai' => $endDate,
+            'status' => SupplyScheduleStatus::AKTIF,
+        ]);
+
+        $service = app(SupplyScheduleService::class);
+
+        $created = $service->createSchedule([
+            'listings_id_listings' => $listing->id_listings,
+            'frekuensi' => SupplyFrequency::MINGGUAN->value,
+            'volume_per_periode_kg' => '0.20',
+            'mulai' => $startDate,
+            'selesai' => $endDate,
+        ]);
+
+        $this->assertSame('0.20', number_format((float) $created->volume_per_periode_kg, 2, '.', ''));
+
+        $this->expectException(ValidationException::class);
+        $service->updateSchedule($created, [
+            'frekuensi' => SupplyFrequency::MINGGUAN->value,
+            'volume_per_periode_kg' => '0.21',
+            'mulai' => $startDate,
+            'selesai' => $endDate,
+        ]);
     }
 }
