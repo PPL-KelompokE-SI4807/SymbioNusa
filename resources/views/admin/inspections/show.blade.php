@@ -110,6 +110,46 @@
 
             {{-- Kolom Kanan: Aksi & Tindakan Admin --}}
             <div class="space-y-6">
+                @php
+                    $report = $inspection->result;
+                @endphp
+                <x-ui.card title="Laporan Verifikasi Mutu">
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if ($report)
+                                <x-ui.badge :variant="$report->status->badge()">
+                                    {{ $report->status->label() }}
+                                </x-ui.badge>
+                                @if ($report->hasil)
+                                    <x-ui.badge :variant="$report->hasil->badge()">
+                                        {{ $report->hasil->label() }}
+                                    </x-ui.badge>
+                                @endif
+                            @else
+                                <x-ui.badge variant="warning">Belum diisi</x-ui.badge>
+                            @endif
+                        </div>
+
+                        @if ($report?->summaryText())
+                            <p class="text-body-sm text-on-surface-muted line-clamp-3">
+                                {{ $report->summaryText() }}
+                            </p>
+                        @else
+                            <p class="text-body-sm text-on-surface-muted">
+                                {{ $report ? 'Laporan mutu masih dalam penyusunan.' : 'Inspector belum mengisi laporan verifikasi mutu untuk penugasan ini.' }}
+                            </p>
+                        @endif
+
+                        <x-ui.button
+                            variant="primary"
+                            class="w-full justify-center"
+                            href="{{ route('inspector.reports.show', $inspection) }}"
+                        >
+                            Lihat Laporan Mutu
+                        </x-ui.button>
+                    </div>
+                </x-ui.card>
+
                 <x-ui.card title="Tindakan">
                     <div class="space-y-4">
                         <x-ui.button

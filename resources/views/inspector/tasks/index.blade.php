@@ -52,6 +52,7 @@
                     <th scope="col" class="px-6 py-3">Mode</th>
                     <th scope="col" class="px-6 py-3">Jadwal</th>
                     <th scope="col" class="px-6 py-3">Status</th>
+                    <th scope="col" class="px-6 py-3">Laporan Mutu</th>
                     <th scope="col" class="px-6 py-3 text-right">Aksi</th>
                 </x-slot:head>
 
@@ -59,6 +60,7 @@
                     @php
                         $po = $ins->purchaseOrder;
                         $cat = $po?->rfqContract?->listing?->category;
+                        $result = $ins->result;
                     @endphp
                     <tr class="border-t border-outline transition-colors hover:bg-background/50">
                         <td class="px-6 py-4 font-medium text-on-surface">
@@ -83,18 +85,46 @@
                                 {{ \App\Support\StatusMap::label('inspections.status', $ins->status) }}
                             </x-ui.badge>
                         </td>
+                        <td class="px-6 py-4">
+                            @if ($result)
+                                <div class="flex flex-col gap-1">
+                                    <x-ui.badge :variant="$result->status->badge()">
+                                        {{ $result->status->label() }}
+                                    </x-ui.badge>
+                                    @if ($result->hasil)
+                                        <x-ui.badge :variant="$result->hasil->badge()">
+                                            {{ $result->hasil->label() }}
+                                        </x-ui.badge>
+                                    @endif
+                                </div>
+                            @elseif ($ins->status === \App\Models\Inspection::STATUS_DIBATALKAN)
+                                <span class="text-body-sm text-on-surface-muted">–</span>
+                            @else
+                                <x-ui.badge variant="warning">Belum diisi</x-ui.badge>
+                            @endif
+                        </td>
                         <td class="px-6 py-4 text-right">
-                            <x-ui.button
-                                variant="secondary"
-                                href="{{ route('inspector.verifications.index') }}"
-                            >
-                                Buka Verifikasi
-                            </x-ui.button>
+                            <div class="flex flex-wrap items-center justify-end gap-2">
+                                <x-ui.button
+                                    variant="secondary"
+                                    href="{{ route('inspector.verifications.index') }}"
+                                >
+                                    Buka Verifikasi
+                                </x-ui.button>
+                                @if ($ins->status !== \App\Models\Inspection::STATUS_DIBATALKAN)
+                                    <x-ui.button
+                                        :variant="$result?->isFinal() ? 'secondary' : 'primary'"
+                                        href="{{ route('inspector.reports.show', $ins) }}"
+                                    >
+                                        {{ $result?->isFinal() ? 'Lihat Laporan' : 'Isi Laporan' }}
+                                    </x-ui.button>
+                                @endif
+                            </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-6 py-12 text-center text-on-surface-muted">
+                        <td colspan="8" class="px-6 py-12 text-center text-on-surface-muted">
                             <x-ui.icon name="calendar" class="mx-auto size-8 opacity-40" />
                             <p class="mt-2 text-body-md font-medium">Belum ada tugas inspeksi yang ditugaskan kepada Anda.</p>
                         </td>

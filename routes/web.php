@@ -14,6 +14,7 @@ use App\Http\Controllers\DisputeController;
 use App\Http\Controllers\DocumentVerificationController;
 use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\ImpactFactorController;
+use App\Http\Controllers\InspectionResultController;
 use App\Http\Controllers\InspectorProfileController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PaymentController;
@@ -187,6 +188,16 @@ Route::middleware(['auth'])->group(function () {
 
     // PBI-18 (SYM-22): Tugas Inspeksi (Inspector)
     Route::get('/inspector/tugas-inspeksi', [InspectionAssignmentController::class, 'inspectorTasks'])->name('inspector.tasks.index');
+
+    // PBI-19 (SYM-23): Laporan Hasil Verifikasi Mutu (Inspector mengisi; Admin, Seller, Buyer melihat)
+    Route::prefix('inspector/laporan-mutu')->name('inspector.reports.')->group(function () {
+        Route::get('/', [InspectionResultController::class, 'index'])->name('index');
+        Route::get('/{inspection}', [InspectionResultController::class, 'show'])->name('show');
+        Route::post('/{inspection}', [InspectionResultController::class, 'save'])->name('save');
+        Route::get('/{inspection}/lampiran', [InspectionResultController::class, 'download'])->name('download');
+        Route::get('/{inspection}/bukti-listing/{attachment}', [InspectionResultController::class, 'downloadListingEvidence'])
+            ->name('listing-evidence.download');
+    });
 
     // PBI-09 (SYM-13): Listing Sisa Produksi (Seller)
     Route::prefix('seller/listings')->name('seller.listings.')->group(function () {

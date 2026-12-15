@@ -155,10 +155,14 @@
                         <th scope="col" class="px-6 py-3">Mode</th>
                         <th scope="col" class="px-6 py-3">Jadwal</th>
                         <th scope="col" class="px-6 py-3">Status</th>
+                        <th scope="col" class="px-6 py-3">Laporan Mutu</th>
                         <th scope="col" class="px-6 py-3 text-right">Aksi</th>
                     </x-slot:head>
 
                     @forelse ($recentInspections as $ins)
+                        @php
+                            $report = $ins->result;
+                        @endphp
                         <tr class="border-t border-outline transition-colors hover:bg-background/50">
                             <td class="px-6 py-4 font-mono text-body-sm text-on-surface">
                                 #{{ $ins->id_inspection }}
@@ -183,14 +187,41 @@
                                     {{ \App\Support\StatusMap::label('inspections.status', $ins->status) }}
                                 </x-ui.badge>
                             </td>
+                            <td class="px-6 py-4">
+                                @if ($report)
+                                    <div class="flex flex-col gap-1">
+                                        <x-ui.badge :variant="$report->status->badge()">
+                                            {{ $report->status->label() }}
+                                        </x-ui.badge>
+                                        @if ($report->hasil)
+                                            <x-ui.badge :variant="$report->hasil->badge()">
+                                                {{ $report->hasil->label() }}
+                                            </x-ui.badge>
+                                        @endif
+                                    </div>
+                                @elseif ($ins->status === \App\Models\Inspection::STATUS_DIBATALKAN)
+                                    <span class="text-body-sm text-on-surface-muted">–</span>
+                                @else
+                                    <x-ui.badge variant="warning">Belum diisi</x-ui.badge>
+                                @endif
+                            </td>
                             <td class="px-6 py-4 text-right">
-                                <div class="flex items-center justify-end gap-2">
+                                <div class="flex flex-wrap items-center justify-end gap-2">
                                     <x-ui.button
                                         variant="secondary"
                                         href="{{ route('admin.inspections.show', $ins) }}"
                                     >
                                         Detail
                                     </x-ui.button>
+
+                                    @if ($ins->status !== \App\Models\Inspection::STATUS_DIBATALKAN || $report)
+                                        <x-ui.button
+                                            variant="secondary"
+                                            href="{{ route('inspector.reports.show', $ins) }}"
+                                        >
+                                            Laporan
+                                        </x-ui.button>
+                                    @endif
 
                                     @if (! in_array($ins->status, [\App\Models\Inspection::STATUS_SELESAI, \App\Models\Inspection::STATUS_DIBATALKAN], true))
                                         <form
@@ -209,7 +240,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-6 py-12 text-center text-on-surface-muted">
+                            <td colspan="8" class="px-6 py-12 text-center text-on-surface-muted">
                                 <x-ui.icon name="calendar" class="mx-auto size-8 opacity-40" />
                                 <p class="mt-2 text-body-md font-medium">Belum ada riwayat penugasan inspeksi.</p>
                             </td>

@@ -85,7 +85,7 @@
             'INSPEKSI' => [
                 ['label' => 'Tugas Inspeksi', 'icon' => 'calendar', 'route' => 'inspector.tasks.index', 'active' => 'inspector.tasks.*'],
                 ['label' => 'Verifikasi Dokumen', 'icon' => 'file', 'route' => 'inspector.verifications.index', 'active' => 'inspector.verifications.*'],
-                ['label' => 'Laporan Mutu', 'icon' => 'flask', 'route' => null],
+                ['label' => 'Laporan Mutu', 'icon' => 'flask', 'route' => 'inspector.reports.index', 'active' => 'inspector.reports.*'],
             ],
             'AKUN' => [
                 ['label' => 'Profil Kompetensi', 'icon' => 'user', 'route' => 'inspector.profile', 'active' => 'inspector.profile*'],
