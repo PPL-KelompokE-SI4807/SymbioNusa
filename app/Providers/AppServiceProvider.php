@@ -11,6 +11,7 @@ use App\Policies\PoPolicy;
 use App\Policies\RfqPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Dusk\DuskServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,7 +20,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Batasi rute bantu autentikasi Dusk ke server pilot lokal.
+        if ($this->app->environment('dusk-pilot') && class_exists(DuskServiceProvider::class)) {
+            $this->app->register(DuskServiceProvider::class);
+        }
     }
 
     /**
