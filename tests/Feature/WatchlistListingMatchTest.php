@@ -19,7 +19,7 @@ class WatchlistListingMatchTest extends TestCase
 {
     use DatabaseTransactions;
 
-    public function test_direct_listing_publication_notifies_the_matching_buyer_once(): void
+    public function test_direct_listing_publication_notifies_only_active_external_users_once(): void
     {
         Storage::fake('public');
         $seller = User::factory()->seller()->create();
@@ -28,6 +28,14 @@ class WatchlistListingMatchTest extends TestCase
         Watchlist::factory()->for($buyer, 'user')->count(2)->create([
             'kriteria' => ['kategori' => $category->id_categories],
         ]);
+
+        $inactiveBuyer = User::factory()->buyer()->create(['status' => 'NONAKTIF']);
+        $sameCompanySeller = User::factory()->seller($seller->company)->create();
+        foreach ([$inactiveBuyer, $sameCompanySeller] as $excluded) {
+            Watchlist::factory()->for($excluded, 'user')->create([
+                'kriteria' => ['kategori' => $category->id_categories],
+            ]);
+        }
 
         $this->actingAs($seller)->post(route('seller.listings.store'), [
             'judul' => 'Ampas kopi siap dikirim',
@@ -45,6 +53,12 @@ class WatchlistListingMatchTest extends TestCase
             ->where('users_id_user', $buyer->id_user)->sole();
         $this->assertSame($listing->id_listings, json_decode($notification->payload, true)['id_listings']);
         $this->assertNull($notification->read_at);
+        foreach ([$inactiveBuyer, $sameCompanySeller] as $excluded) {
+            $this->assertDatabaseMissing('notifications', [
+                'jenis' => MatchWatchlists::LISTING_MATCH,
+                'users_id_user' => $excluded->id_user,
+            ]);
+        }
     }
 
     public function test_only_publication_of_a_draft_notifies_the_matching_buyer(): void

@@ -7,6 +7,14 @@
 
 @section('title', $title)
 
+@section('breadcrumb')
+    <a href="{{ route('dashboard') }}" class="hover:underline">Dashboard</a>
+    <span class="mx-2 text-on-surface-muted" aria-hidden="true">/</span>
+    <a href="{{ route('watchlists.index') }}" class="hover:underline">Daftar Pantau</a>
+    <span class="mx-2 text-on-surface-muted" aria-hidden="true">/</span>
+    <span class="text-on-surface" aria-current="page">{{ $title }}</span>
+@endsection
+
 @section('content')
     <x-app.kaca>
         <x-ui.page-header :title="$title" subtitle="Atur kriteria untuk mendapat peringatan saat ada publikasi yang cocok." />

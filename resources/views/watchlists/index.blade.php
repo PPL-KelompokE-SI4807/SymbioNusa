@@ -2,6 +2,12 @@
 
 @section('title', 'Daftar Pantau')
 
+@section('breadcrumb')
+    <a href="{{ route('dashboard') }}" class="hover:underline">Dashboard</a>
+    <span class="mx-2 text-on-surface-muted" aria-hidden="true">/</span>
+    <span class="text-on-surface" aria-current="page">Daftar Pantau</span>
+@endsection
+
 @section('content')
     <x-app.kaca>
         <x-ui.page-header title="Daftar Pantau" subtitle="Pantau listing dan kebutuhan berdasarkan kriteria pilihan Anda.">
@@ -14,14 +20,11 @@
             <x-ui.alert variant="success" class="mb-4">{{ session('success') }}</x-ui.alert>
         @endif
 
-        <div class="mb-4 grid gap-4 sm:grid-cols-3">
-            @foreach (['Pantauan aktif' => $activeCount, 'Notifikasi belum dibaca' => $unreadCount, 'Cocok 7 hari terakhir' => $recentMatchCount] as $label => $count)
-                <x-ui.card>
-                    <p class="text-body-sm">{{ $label }}</p>
-                    <p class="text-title-lg font-semibold">{{ \App\Support\Format::number($count) }}</p>
-                </x-ui.card>
-            @endforeach
-        </div>
+        <x-ui.summary-strip label="Ringkasan daftar pantau" :cols="3" class="mb-4">
+            <x-ui.kpi label="Pantauan aktif" :value="\App\Support\Format::number($activeCount)" />
+            <x-ui.kpi label="Notifikasi belum dibaca" :value="\App\Support\Format::number($unreadCount)" />
+            <x-ui.kpi label="Cocok 7 hari terakhir" :value="\App\Support\Format::number($recentMatchCount)" />
+        </x-ui.summary-strip>
 
         <div class="grid gap-4 xl:grid-cols-3">
             <x-ui.card class="min-w-0 xl:col-span-2">

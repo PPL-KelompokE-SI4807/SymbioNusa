@@ -25,6 +25,7 @@ class MatchWatchlists
 
         $this->notifyMatches(
             categoryId: $listing->categories_id_categories,
+            publisherCompanyId: $listing->companies_id_company,
             location: $listing->lokasi,
             volume: $listing->volume_kg,
             price: $listing->harga_per_kg,
@@ -45,6 +46,7 @@ class MatchWatchlists
 
         $this->notifyMatches(
             categoryId: $demand->categories_id_categories,
+            publisherCompanyId: $demand->companies_id_company,
             location: $demand->company?->alamat,
             volume: $demand->volume_kg,
             price: $demand->harga_maks,
@@ -60,17 +62,21 @@ class MatchWatchlists
     /** @param array<string, mixed> $payload */
     private function notifyMatches(
         int $categoryId,
+        int $publisherCompanyId,
         ?string $location,
         string|float|int $volume,
         string|float|int|null $price,
         string $type,
         array $payload,
     ): void {
-        DB::transaction(function () use ($categoryId, $location, $volume, $price, $type, $payload) {
+        DB::transaction(function () use ($categoryId, $publisherCompanyId, $location, $volume, $price, $type, $payload) {
             $notified = [];
             $watchlists = Watchlist::query()
                 ->where('aktif', true)
-                ->whereHas('user', fn ($query) => $query->whereIn('role', ['BUYER', 'SELLER']))
+                ->whereHas('user', fn ($query) => $query
+                    ->whereIn('role', ['BUYER', 'SELLER'])
+                    ->where('status', 'AKTIF')
+                    ->where('id_company', '<>', $publisherCompanyId))
                 ->lazyById(500, 'id_watchlist');
 
             foreach ($watchlists as $watchlist) {

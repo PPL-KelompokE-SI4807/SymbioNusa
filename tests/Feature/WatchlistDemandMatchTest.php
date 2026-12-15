@@ -19,13 +19,15 @@ class WatchlistDemandMatchTest extends TestCase
 {
     use DatabaseTransactions;
 
-    public function test_direct_publication_notifies_each_matching_user_once(): void
+    public function test_direct_publication_notifies_only_active_external_users_once(): void
     {
         $category = Category::factory()->create(['is_b3_prohibited' => false, 'spec_schema' => null]);
         $company = Company::factory()->buyer()->create(['alamat' => 'Bandung, Jawa Barat']);
         $buyer = User::factory()->buyer($company)->create();
         $seller = User::factory()->seller()->create();
         $otherSeller = User::factory()->seller()->create();
+        $inactiveSeller = User::factory()->seller()->create(['status' => 'NONAKTIF']);
+        $sameCompanyBuyer = User::factory()->buyer($company)->create();
 
         Watchlist::factory()->for($seller, 'user')->create([
             'kriteria' => [
@@ -37,6 +39,12 @@ class WatchlistDemandMatchTest extends TestCase
         ]);
         Watchlist::factory()->for($seller, 'user')->create(['kriteria' => null]);
         Watchlist::factory()->for($otherSeller, 'user')->create(['kriteria' => ['wilayah' => 'Banten']]);
+
+        foreach ([$inactiveSeller, $sameCompanyBuyer] as $excluded) {
+            Watchlist::factory()->for($excluded, 'user')->create([
+                'kriteria' => ['kategori' => $category->id_categories],
+            ]);
+        }
 
         $this->actingAs($buyer)->post(route('buyer.demands.store'), [
             'categories_id_categories' => $category->id_categories,
@@ -52,10 +60,12 @@ class WatchlistDemandMatchTest extends TestCase
             ->where('users_id_user', $seller->id_user)->sole();
         $this->assertSame($demand->id_demand_request, json_decode($notification->payload, true)['id_demand_request']);
         $this->assertNull($notification->read_at);
-        $this->assertDatabaseMissing('notifications', [
-            'jenis' => MatchWatchlists::DEMAND_MATCH,
-            'users_id_user' => $otherSeller->id_user,
-        ]);
+        foreach ([$otherSeller, $inactiveSeller, $sameCompanyBuyer] as $excluded) {
+            $this->assertDatabaseMissing('notifications', [
+                'jenis' => MatchWatchlists::DEMAND_MATCH,
+                'users_id_user' => $excluded->id_user,
+            ]);
+        }
     }
 
     public function test_saving_a_draft_and_editing_an_open_demand_do_not_repeat_notifications(): void
