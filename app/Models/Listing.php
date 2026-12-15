@@ -97,6 +97,22 @@ class Listing extends Model
     }
 
     /**
+     * @return HasMany<SupplySchedule, $this>
+     */
+    public function supplySchedules(): HasMany
+    {
+        return $this->hasMany(SupplySchedule::class, 'listings_id_listings', 'id_listings');
+    }
+
+    /**
+     * @return HasMany<SupplySchedule, $this>
+     */
+    public function activeSupplySchedules(): HasMany
+    {
+        return $this->supplySchedules()->activeNotExpired();
+    }
+
+    /**
      * Listing sedang diinspeksi bila ada PO-nya yang berstatus INSPEKSI;
      * selama itu lampiran bukti tidak boleh diganti (PBI-09).
      */

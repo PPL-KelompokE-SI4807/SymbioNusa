@@ -41,7 +41,7 @@
             ],
             'KATALOG' => [
                 ['label' => 'Listing Saya', 'icon' => 'layers', 'route' => 'seller.listings.index', 'active' => 'seller.listings.*'],
-                ['label' => 'Jadwal Pasokan', 'icon' => 'calendar', 'route' => null],
+                ['label' => 'Jadwal Pasokan', 'icon' => 'calendar', 'route' => 'seller.schedules.index', 'active' => 'seller.schedules.*'],
                 ['label' => 'Papan Kebutuhan', 'icon' => 'clipboard', 'route' => 'seller.demands.index', 'active' => 'seller.demands.*'],
             ],
             'TRANSAKSI' => [

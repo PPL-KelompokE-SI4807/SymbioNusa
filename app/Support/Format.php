@@ -56,6 +56,19 @@ final class Format
         return self::number($value).' kg';
     }
 
+    /**
+     * Format volume kg hingga dua angka desimal (angka bulat tetap tanpa ,00).
+     */
+    public static function kgDecimal(float|int|string|null $value): string
+    {
+        $formatted = self::number($value, 2);
+        if (str_contains($formatted, ',')) {
+            $formatted = rtrim(rtrim($formatted, '0'), ',');
+        }
+
+        return $formatted.' kg';
+    }
+
     public static function ton(float|int|string|null $value, int $decimals = 2): string
     {
         return self::number($value, $decimals).' ton';

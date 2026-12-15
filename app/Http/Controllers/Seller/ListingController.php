@@ -58,7 +58,7 @@ class ListingController extends Controller
     {
         $this->authorize('view', $listing);
 
-        $listing->load(['category', 'activeAttachments', 'company']);
+        $listing->load(['category', 'activeAttachments', 'company', 'activeSupplySchedules']);
 
         return view('seller.listings.show', compact('listing'));
     }
