@@ -433,6 +433,22 @@ class CategoryManagementTest extends TestCase
             ->assertSee('Kayu Palet Bekas');
     }
 
+    public function test_dsk_pbi02_052_category_cannot_be_its_own_parent(): void
+    {
+        $category = Category::factory()->create(['categories_id_categories' => null]);
+
+        $this->actingAs($this->adminUser)
+            ->put(route('admin.categories.update', $category), [
+                'nama' => $category->nama,
+                'categories_id_categories' => $category->getKey(),
+                'toleransi_susut_persen' => '5.00',
+                'tingkat_risiko' => 'RENDAH',
+            ])
+            ->assertSessionHasErrors('categories_id_categories');
+
+        $this->assertNull($category->fresh()->categories_id_categories);
+    }
+
     public function test_validation_errors_for_invalid_tolerances_and_fields(): void
     {
         $response = $this->actingAs($this->adminUser)
