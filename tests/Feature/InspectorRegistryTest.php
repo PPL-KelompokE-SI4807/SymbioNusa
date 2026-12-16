@@ -283,17 +283,20 @@ class InspectorRegistryTest extends TestCase
 
     // ---- Otomatis nonaktif & aturan status -------------------------------
 
-    public function test_perintah_terjadwal_menonaktifkan_sertifikat_kedaluwarsa(): void
+    public function test_dsk_pbi01_055_perintah_terjadwal_menonaktifkan_sertifikat_kedaluwarsa(): void
     {
         $expired = InspectorProfile::factory()->expired()->create();
         $endsToday = InspectorProfile::factory()->create(['berlaku_sampai' => InspectorProfile::today()->toDateString()]);
         $valid = InspectorProfile::factory()->create();
 
         $this->artisan('inspector:nonaktifkan-kedaluwarsa')->assertSuccessful();
+        $this->artisan('inspector:nonaktifkan-kedaluwarsa')->assertSuccessful();
 
         $this->assertFalse($expired->fresh()->status_aktif);
         $this->assertTrue($endsToday->fresh()->status_aktif, 'Sertifikat masih berlaku sampai akhir hari ini.');
         $this->assertTrue($valid->fresh()->status_aktif);
+        $this->assertFalse(InspectorProfile::assignable()->whereKey($expired->getKey())->exists());
+        $this->assertTrue(InspectorProfile::assignable()->whereKey($valid->getKey())->exists());
         $this->assertDatabaseHas('audit_logs', ['aksi' => 'INSPECTOR_KEDALUWARSA', 'auditable_id' => $expired->id_inspector, 'users_id_user' => null]);
     }
 

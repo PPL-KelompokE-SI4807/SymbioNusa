@@ -11,12 +11,51 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Dusk\Browser;
 use PHPUnit\Framework\Attributes\Group;
+use Tests\Browser\Concerns\KeepsDuskViewport;
 use Tests\Browser\Pages\LoginPage;
 use Tests\DuskTestCase;
 
 #[Group('SYM-5')]
 class Pbi01Test extends DuskTestCase
 {
+    use KeepsDuskViewport;
+
+    public function test_dsk_pbi01_056_guest_cannot_open_the_admin_page(): void
+    {
+        $privateValue = InspectorProfile::factory()->create()->no_sertifikat;
+
+        $this->browse(function (Browser $browser) use ($privateValue): void {
+            $browser->logout()
+                ->visitRoute('admin.inspectors.index')
+                ->assertRouteIs('login')
+                ->assertDontSee($privateValue);
+        });
+    }
+
+    public function test_dsk_pbi01_058_seller_cannot_open_the_admin_page(): void
+    {
+        $this->assertAdminPageForbidden(User::factory()->seller()->create());
+    }
+
+    public function test_dsk_pbi01_059_inspector_cannot_open_the_admin_page(): void
+    {
+        $this->assertAdminPageForbidden(User::factory()->inspector()->create());
+    }
+
+    private function assertAdminPageForbidden(User $user): void
+    {
+        $privateValue = InspectorProfile::factory()->create()->no_sertifikat;
+
+        $this->browse(function (Browser $browser) use ($user, $privateValue): void {
+            $browser->loginAs($user)
+                ->visitRoute('admin.inspectors.index')
+                ->assertRouteIs('admin.inspectors.index')
+                ->assertSee('403')
+                ->assertDontSee($privateValue)
+                ->assertMissing('a[href="'.route('admin.inspectors.create').'"]');
+        });
+    }
+
     public function test_dsk_pbi01_001_admin_registers_an_inspector_who_can_download_the_certificate(): void
     {
         $admin = User::factory()->admin()->create();
