@@ -46,6 +46,14 @@ final class StatusMap
             'PUBLISHED' => ['Dipublikasikan', 'success'],
             'DIARSIPKAN' => ['Diarsipkan', 'neutral'],
         ],
+        'supply_schedules.status' => [
+            'AKTIF' => ['Aktif', 'success'],
+            'DIHENTIKAN' => ['Dihentikan', 'neutral'],
+        ],
+        'supply_schedules.frekuensi' => [
+            'MINGGUAN' => ['Mingguan', 'info'],
+            'BULANAN' => ['Bulanan', 'info'],
+        ],
         'demand_requests.status' => [
             'DRAF' => ['Draf', 'warning'],
             'TERBUKA' => ['Terbuka', 'warning'],
@@ -102,6 +110,21 @@ final class StatusMap
         ],
         'inspections.mode_verifikasi' => [
             'DESK' => ['Desk', 'neutral'],
+            'LAPANGAN' => ['Lapangan', 'neutral'],
+        ],
+        'inspection_results.status' => [
+            'DRAF' => ['Draf', 'warning'],
+            'FINAL' => ['Final', 'success'],
+        ],
+        'inspection_results.hasil' => [
+            'LULUS' => ['Lolos', 'success'],
+            'GAGAL' => ['Tidak lolos', 'danger'],
+            'SEBAGIAN_LOLOS' => ['Sebagian lolos', 'warning'],
+            '' => ['Belum diisi', 'warning'],
+        ],
+        'inspection_results.sumber_bukti' => [
+            'FOTO' => ['Foto', 'neutral'],
+            'LAB' => ['Lab', 'neutral'],
             'LAPANGAN' => ['Lapangan', 'neutral'],
         ],
         'document_verifications.status' => [

@@ -6,13 +6,15 @@ use App\Models\Category;
 use App\Models\Listing;
 use App\Services\Listing\ListingService;
 use App\Services\Review\PartnerScoreService;
+use App\Services\SupplySchedule\SupplyScheduleService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class CatalogController extends Controller
 {
     public function __construct(
-        protected ListingService $listingService
+        protected ListingService $listingService,
+        protected SupplyScheduleService $scheduleService
     ) {}
 
     public function index(Request $request, PartnerScoreService $scores): View
@@ -37,7 +39,8 @@ class CatalogController extends Controller
 
         $listing->load(['category', 'company', 'activeAttachments']);
         $partnerScore = $scores->forCompany($listing->companies_id_company);
+        $schedules = $this->scheduleService->getCatalogSchedules($listing);
 
-        return view('catalog.show', compact('listing', 'partnerScore'));
+        return view('catalog.show', compact('listing', 'partnerScore', 'schedules'));
     }
 }

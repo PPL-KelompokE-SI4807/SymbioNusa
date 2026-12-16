@@ -20,6 +20,7 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/framework/dusk-pilot/
 /vendor
 _ide_helper.php
 Homestead.json

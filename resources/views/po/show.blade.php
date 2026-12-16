@@ -15,6 +15,9 @@
     $isConfirmationOverdue = $po->isConfirmationOverdue();
     $canCancel = $user?->can('cancel', $po) && $po->canBeCancelled();
     $canDeleteDraft = $user && $user->can('delete', $po);
+    $finalQualityInspection = $po->inspections
+        ->sortByDesc('id_inspection')
+        ->first(fn (\App\Models\Inspection $ins): bool => $ins->result !== null && $ins->result->isFinal());
 @endphp
 
 @section('title', $po->formattedNumber() . ' · Purchase Order')
@@ -47,6 +50,11 @@
             </p>
         </div>
         <div class="flex flex-wrap gap-2">
+            @if ($finalQualityInspection && $user?->can('viewForInspection', [\App\Models\InspectionResult::class, $finalQualityInspection]))
+                <x-ui.button :href="route('inspector.reports.show', $finalQualityInspection)" variant="secondary">
+                    Lihat laporan mutu
+                </x-ui.button>
+            @endif
             @can('create', [\App\Models\Review::class, $po])
                 <x-ui.button :href="route('reviews.create', $po)" variant="secondary">Ulasan</x-ui.button>
             @endcan

@@ -41,8 +41,9 @@
             ],
             'KATALOG' => [
                 ['label' => 'Listing Saya', 'icon' => 'layers', 'route' => 'seller.listings.index', 'active' => 'seller.listings.*'],
-                ['label' => 'Jadwal Pasokan', 'icon' => 'calendar', 'route' => null],
+                ['label' => 'Jadwal Pasokan', 'icon' => 'calendar', 'route' => 'seller.schedules.index', 'active' => 'seller.schedules.*'],
                 ['label' => 'Papan Kebutuhan', 'icon' => 'clipboard', 'route' => 'seller.demands.index', 'active' => 'seller.demands.*'],
+                ['label' => 'Daftar Pantau', 'icon' => 'eye', 'route' => 'watchlists.index', 'active' => 'watchlists.*'],
             ],
             'TRANSAKSI' => [
                 ['label' => 'RFQ Masuk', 'icon' => 'chat', 'route' => 'rfq.index', 'active' => 'rfq.*'],
@@ -63,7 +64,7 @@
             'PASAR' => [
                 ['label' => 'Katalog Material', 'icon' => 'search', 'route' => 'catalog.index', 'active' => 'catalog.*'],
                 ['label' => 'Kebutuhan Saya', 'icon' => 'clipboard', 'route' => 'buyer.demands.index', 'active' => 'buyer.demands.*'],
-                ['label' => 'Daftar Pantau', 'icon' => 'eye', 'route' => null],
+                ['label' => 'Daftar Pantau', 'icon' => 'eye', 'route' => 'watchlists.index', 'active' => 'watchlists.*'],
             ],
             'TRANSAKSI' => [
                 ['label' => 'RFQ & Negosiasi', 'icon' => 'chat', 'route' => 'rfq.index', 'active' => 'rfq.*'],
@@ -84,7 +85,7 @@
             'INSPEKSI' => [
                 ['label' => 'Tugas Inspeksi', 'icon' => 'calendar', 'route' => 'inspector.tasks.index', 'active' => 'inspector.tasks.*'],
                 ['label' => 'Verifikasi Dokumen', 'icon' => 'file', 'route' => 'inspector.verifications.index', 'active' => 'inspector.verifications.*'],
-                ['label' => 'Laporan Mutu', 'icon' => 'flask', 'route' => null],
+                ['label' => 'Laporan Mutu', 'icon' => 'flask', 'route' => 'inspector.reports.index', 'active' => 'inspector.reports.*'],
             ],
             'AKUN' => [
                 ['label' => 'Profil Kompetensi', 'icon' => 'user', 'route' => 'inspector.profile', 'active' => 'inspector.profile*'],
