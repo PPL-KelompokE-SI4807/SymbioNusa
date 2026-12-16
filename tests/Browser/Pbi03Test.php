@@ -8,12 +8,100 @@ use App\Models\ImpactLog;
 use App\Models\User;
 use Laravel\Dusk\Browser;
 use PHPUnit\Framework\Attributes\Group;
+use Tests\Browser\Concerns\KeepsDuskViewport;
 use Tests\Browser\Pages\LoginPage;
 use Tests\DuskTestCase;
 
 #[Group('SYM-7')]
 class Pbi03Test extends DuskTestCase
 {
+    use KeepsDuskViewport;
+
+    public function test_dsk_pbi03_002_new_version_is_saved_without_replacing_the_active_version(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $active = ImpactFactor::factory()->create(['versi' => 1, 'aktif' => true]);
+
+        $this->browse(function (Browser $browser) use ($admin, $active): void {
+            $browser->loginAs($admin);
+            $this->fillParameters($browser, $active->category);
+            $browser->press('Simpan sebagai Versi Baru')
+                ->waitForText('Versi v2 disimpan sebagai Nonaktif.');
+
+            $next = $active->category->impactFactors()->where('versi', 2)->sole();
+            $browser->visitRoute('admin.impact-factors.show', $next)
+                ->waitForText('Aktifkan Versi v2')
+                ->refresh()
+                ->assertSee('Aktifkan Versi v2');
+
+            $this->assertFalse($next->aktif);
+            $this->assertTrue($active->fresh()->aktif);
+        });
+    }
+
+    public function test_dsk_pbi03_090_preview_with_zero_distance_has_no_transport_emissions(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $active = ImpactFactor::factory()->create(['aktif' => true]);
+        $factorsBefore = ImpactFactor::count();
+        $logsBefore = ImpactLog::count();
+
+        $this->browse(function (Browser $browser) use ($admin, $active): void {
+            $browser->loginAs($admin);
+            $this->fillParameters($browser, $active->category);
+            $browser->type('#sample_weight', '5000')
+                ->type('#sample_distance', '0')
+                ->type('#sample_price', '600')
+                ->press('Hitung Pratinjau')
+                ->waitForText('10.000,00 kg CO₂e')
+                ->assertRouteIs('admin.impact-factors.create');
+        });
+
+        $this->assertSame($factorsBefore, ImpactFactor::count());
+        $this->assertSame($logsBefore, ImpactLog::count());
+    }
+
+    public function test_dsk_pbi03_091_guest_cannot_open_the_admin_page(): void
+    {
+        $privateValue = ImpactFactor::factory()->create()->category->nama;
+
+        $this->browse(function (Browser $browser) use ($privateValue): void {
+            $browser->logout()
+                ->visitRoute('admin.impact-factors.index')
+                ->assertRouteIs('login')
+                ->assertDontSee($privateValue);
+        });
+    }
+
+    public function test_dsk_pbi03_092_seller_cannot_open_the_admin_page(): void
+    {
+        $this->assertAdminPageForbidden(User::factory()->seller()->create());
+    }
+
+    public function test_dsk_pbi03_093_buyer_cannot_open_the_admin_page(): void
+    {
+        $this->assertAdminPageForbidden(User::factory()->buyer()->create());
+    }
+
+    public function test_dsk_pbi03_094_inspector_cannot_open_the_admin_page(): void
+    {
+        $this->assertAdminPageForbidden(User::factory()->inspector()->create());
+    }
+
+    private function assertAdminPageForbidden(User $user): void
+    {
+        $privateValue = ImpactFactor::factory()->create()->category->nama;
+
+        $this->browse(function (Browser $browser) use ($user, $privateValue): void {
+            $browser->loginAs($user)
+                ->visitRoute('admin.impact-factors.index')
+                ->assertRouteIs('admin.impact-factors.index')
+                ->assertSee('403')
+                ->assertDontSee($privateValue)
+                ->assertMissing('a[href="'.route('admin.impact-factors.create').'"]');
+        });
+    }
+
     public function test_dsk_pbi03_003_activation_replaces_only_the_active_version_for_the_same_category(): void
     {
         $admin = User::factory()->admin()->create();
