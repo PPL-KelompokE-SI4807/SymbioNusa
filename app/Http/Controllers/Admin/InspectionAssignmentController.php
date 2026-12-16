@@ -101,6 +101,7 @@ class InspectionAssignmentController extends Controller
             'purchaseOrder.buyer',
             'purchaseOrder.rfqContract.listing.category',
             'inspector.inspectorProfile',
+            'result',
         ]);
 
         return view('admin.inspections.show', [

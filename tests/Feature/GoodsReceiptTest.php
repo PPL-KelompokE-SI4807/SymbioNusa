@@ -10,7 +10,10 @@ use App\Enums\ToleranceStatus;
 use App\Models\Company;
 use App\Models\Dispute;
 use App\Models\GoodsReceipt;
+use App\Models\ImpactFactor;
+use App\Models\Listing;
 use App\Models\PurchaseOrder;
+use App\Models\RfqContract;
 use App\Models\ShipmentManifest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -352,5 +355,58 @@ class GoodsReceiptTest extends TestCase
             ->assertSee('dash-kaca', false)
             ->assertSee('kaca-backdrop', false)
             ->assertSee($shipment->displayNumber());
+    }
+
+    public function test_koreksi_penerimaan_ke_dalam_toleransi_mencatat_impact_log_otomatis(): void
+    {
+        $factor = ImpactFactor::factory()->create(['aktif' => true]);
+        $listing = Listing::factory()->create([
+            'companies_id_company' => $this->sellerCompany->id_company,
+            'categories_id_categories' => $factor->categories_id_categories,
+            'volume_kg' => '6000.00',
+            'stok_kg' => '6000.00',
+        ]);
+        $rfq = RfqContract::factory()->disepakati(5100.0, 600.0)->create([
+            'listings_id_listings' => $listing->id_listings,
+            'companies_id_company' => $this->buyerCompany->id_company,
+        ]);
+        $order = PurchaseOrder::factory()->create([
+            'rfq_contracts_id_rfq_contract' => $rfq->id_rfq_contract,
+            'companies_id_seller' => $this->sellerCompany->id_company,
+            'companies_id_buyer' => $this->buyerCompany->id_company,
+            'status' => OrderStatus::DALAM_PENGIRIMAN,
+            'volume_kg' => '5100.00',
+            'harga_per_kg' => '600.00',
+            'toleransi_persen' => '5.00',
+            'jarak_km' => '120.00',
+            'kadar_air_maks_persen' => null,
+            'toleransi_kadar_air_poin' => null,
+        ]);
+        $shipment = ShipmentManifest::factory()->tiba()->create([
+            'purchase_orders_id_purchase_order' => $order->id_purchase_order,
+            'berat_dikirim_kg' => '5100.00',
+        ]);
+
+        $this->actingAs($this->buyer)->post(route('goods-receipts.store'), [
+            'shipments_manifests_id_shipment_manifest' => $shipment->id_shipment_manifest,
+            'berat_diterima_kg' => '4500.00',
+            'berat_ditolak_kg' => '600.00',
+            'kondisi' => 'Sementara di luar toleransi',
+        ])->assertRedirect();
+
+        $receipt = GoodsReceipt::query()->where('shipments_manifests_id_shipment_manifest', $shipment->id_shipment_manifest)->firstOrFail();
+        $this->assertFalse($order->impactLogs()->exists());
+
+        $this->actingAs($this->buyer)->put(route('goods-receipts.update', $receipt), [
+            'berat_diterima_kg' => '5000.00',
+            'berat_ditolak_kg' => '100.00',
+            'kondisi' => 'Dikoreksi ke dalam toleransi',
+        ])->assertRedirect(route('goods-receipts.show', $receipt));
+
+        $this->assertSame(OrderStatus::SELESAI, $order->fresh()->status);
+        $log = $order->impactLogs()->sole();
+        $this->assertSame($factor->versi, $log->versi_faktor);
+        $this->assertSame('5.000', $log->tonase_ton);
+        $this->assertSame('5290.00', $log->co2e_net_kg);
     }
 }

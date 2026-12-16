@@ -5,12 +5,15 @@ namespace App\Services\Demand;
 use App\Enums\DemandRequestStatus;
 use App\Models\DemandRequest;
 use App\Models\User;
+use App\Services\Watchlist\MatchWatchlists;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class DemandService
 {
+    public function __construct(private readonly MatchWatchlists $watchlists) {}
+
     /**
      * Membuat publikasi kebutuhan baru oleh Buyer.
      *
@@ -37,6 +40,10 @@ class DemandService
             $demand->status = $status;
             $demand->save();
 
+            if ($status === DemandRequestStatus::TERBUKA) {
+                $this->watchlists->forPublishedDemand($demand);
+            }
+
             return $demand;
         });
     }
@@ -48,16 +55,15 @@ class DemandService
      */
     public function updateDemand(DemandRequest $demand, array $data): DemandRequest
     {
-        $action = $data['action'] ?? null;
-        $status = $demand->status;
+        return DB::transaction(function () use ($demand, $data) {
+            $demand = DemandRequest::query()->lockForUpdate()->findOrFail($demand->getKey());
+            $previousStatus = $demand->status;
+            $status = match ($data['action'] ?? null) {
+                'publish' => DemandRequestStatus::TERBUKA,
+                'draft' => DemandRequestStatus::DRAF,
+                default => $previousStatus,
+            };
 
-        if ($action === 'publish') {
-            $status = DemandRequestStatus::TERBUKA;
-        } elseif ($action === 'draft') {
-            $status = DemandRequestStatus::DRAF;
-        }
-
-        return DB::transaction(function () use ($demand, $data, $status) {
             $demand->categories_id_categories = (int) $data['categories_id_categories'];
             $demand->volume_kg = (string) $data['volume_kg'];
             $demand->harga_maks = isset($data['harga_maks']) && $data['harga_maks'] !== '' ? (string) $data['harga_maks'] : null;
@@ -66,6 +72,10 @@ class DemandService
             $demand->spesifikasi_min = isset($data['spesifikasi_min']) && is_array($data['spesifikasi_min']) ? $data['spesifikasi_min'] : null;
             $demand->status = $status;
             $demand->save();
+
+            if ($previousStatus === DemandRequestStatus::DRAF && $status === DemandRequestStatus::TERBUKA) {
+                $this->watchlists->forPublishedDemand($demand);
+            }
 
             return $demand;
         });

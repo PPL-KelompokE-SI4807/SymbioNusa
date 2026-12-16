@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -19,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property int $users_id_user
  * @property-read PurchaseOrder $purchaseOrder
  * @property-read User $inspector
+ * @property-read InspectionResult|null $result
  */
 class Inspection extends Model
 {
@@ -67,5 +69,15 @@ class Inspection extends Model
     public function inspector(): BelongsTo
     {
         return $this->belongsTo(User::class, 'users_id_user', 'id_user');
+    }
+
+    /**
+     * Laporan hasil verifikasi mutu untuk inspeksi ini (1:1 sesuai DDL UNIQUE).
+     *
+     * @return HasOne<InspectionResult, $this>
+     */
+    public function result(): HasOne
+    {
+        return $this->hasOne(InspectionResult::class, 'inspections_id_inspection', 'id_inspection');
     }
 }
