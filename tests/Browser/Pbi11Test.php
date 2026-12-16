@@ -170,17 +170,52 @@ class Pbi11Test extends DuskTestCase
         $this->browse(function (Browser $browser) use ($buyer, $seller, $shipment, $listingTitle): void {
             $this->signInActor($browser, $buyer);
 
+            $manifestSelector = "a[href$=\"/pengiriman/{$shipment->id_shipment_manifest}/manifes\"]";
+
             $browser->visitRoute('shipments.show', $shipment)
                 ->waitForText('Buka manifes angkut')
-                ->visitRoute('shipments.manifest', $shipment)
-                ->waitForText('Manifes Angkut')
-                ->assertSee($shipment->no_manifes)
-                ->assertSee($seller['user']->company->nama)
-                ->assertSee($buyer['user']->company->nama)
-                ->assertSee($listingTitle)
-                ->assertSee('1.000 kg')
-                ->assertSee('D 1234 ABC')
-                ->assertSee('Disetujui');
+                ->assertPresent($manifestSelector);
+
+            $originalWindow = $browser->driver->getWindowHandle();
+            $beforeHandles = $browser->driver->getWindowHandles();
+
+            // Klik tombol UI target="_blank" alih-alih mengunjungi route langsung agar href dan tab baru ikut teruji.
+            $browser->click($manifestSelector)
+                ->waitUsing(5, 100, fn () => count($browser->driver->getWindowHandles()) > count($beforeHandles));
+
+            $afterHandles = $browser->driver->getWindowHandles();
+            $openedHandles = array_values(array_diff($afterHandles, $beforeHandles));
+            $this->assertNotEmpty($openedHandles);
+
+            try {
+                $browser->driver->switchTo()->window($openedHandles[0]);
+
+                $browser->waitForText('Manifes Angkut')
+                    ->assertPathIs("/pengiriman/{$shipment->id_shipment_manifest}/manifes")
+                    ->assertSee($shipment->no_manifes)
+                    ->assertSee($seller['user']->company->nama)
+                    ->assertSee($buyer['user']->company->nama)
+                    ->assertSee($listingTitle)
+                    ->assertSee('1.000 kg')
+                    ->assertSee('D 1234 ABC')
+                    ->assertSee('Disetujui')
+                    ->assertPresent('button[onclick*="window.print"]');
+
+                // barryvdh/laravel-dompdf belum terpasang sehingga manifes berupa halaman cetak HTML (window.print()).
+                // Uji hasil cetak PDF lewat endpoint W3C WebDriver (/session/:sessionId/print) pada tab manifes dari UI.
+                $pdfBase64 = $browser->driver->executeCustomCommand('/session/:sessionId/print', 'POST', []);
+                $this->assertIsString($pdfBase64);
+                $pdfBinary = base64_decode($pdfBase64, true);
+                $this->assertIsString($pdfBinary);
+                $this->assertStringStartsWith('%PDF-', $pdfBinary);
+                $this->assertGreaterThan(1024, strlen($pdfBinary));
+            } finally {
+                if (in_array($openedHandles[0], $browser->driver->getWindowHandles(), true)) {
+                    $browser->driver->switchTo()->window($openedHandles[0]);
+                    $browser->driver->close();
+                }
+                $browser->driver->switchTo()->window($originalWindow);
+            }
         });
     }
 
