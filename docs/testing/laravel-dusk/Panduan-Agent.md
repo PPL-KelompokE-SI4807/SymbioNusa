@@ -4,7 +4,7 @@ Panduan ini mendampingi katalog test case. Gunakan satu fondasi Dusk untuk selur
 
 ## Jalankan pilot pada Windows
 
-1. Gunakan checkout yang memuat perubahan pilot, PHP dan Composer yang dapat dijalankan dari PowerShell, Node sesuai lock, Chrome dan biner MySQL Server untuk Windows. Cari direktori yang berisi `mysqld.exe`, `mysql.exe` dan `mysqladmin.exe`. Runner lokal mencoba memakai port loopback 33317, 8017 dan 19515.
+1. Gunakan checkout yang memuat perubahan pilot, PHP dan Composer yang dapat dijalankan dari PowerShell, Node sesuai lock, Chrome dan MySQL Server untuk Windows. Runner mencari `mysqld.exe`, `mysql.exe` dan `mysqladmin.exe` dalam satu folder dari PATH atau instalasi standar di Program Files. Runner lokal mencoba memakai port loopback 33317, 8017 dan 19515.
 2. Pasang dependensi dengan `composer install` dan `npm ci`, lalu buat aset dengan `npm run build`. Jika checkout belum mempunyai `.env`, salin `.env.example` ke `.env`. Hentikan server Vite checkout ini jika `public/hot` masih aktif. Simpan konfigurasi pengembangan yang sudah ada.
 3. Pasang ChromeDriver dari PowerShell. Bila Chrome diperbarui dan sesi gagal dibuat, ulangi langkah ini.
 
@@ -18,11 +18,13 @@ Panduan ini mendampingi katalog test case. Gunakan satu fondasi Dusk untuk selur
    }
    ```
 
-4. Jalankan dua putaran dari root repository. Sesuaikan direktori MySQL dengan instalasi lokal. Untuk satu putaran dengan jendela Chrome terlihat, gunakan `-Repeat 1 -Browse`. Saat mulai menambah tes milikmu, jalankan grup tracker seperti `-Group SYM-6` untuk memilih tes browser PBI-02.
+4. Jalankan dua putaran dari root repository. Untuk satu putaran dengan jendela Chrome terlihat, gunakan `-Repeat 1 -Browse`. Saat mulai menambah tes milikmu, jalankan grup tracker seperti `-Group SYM-6` untuk memilih tes browser PBI-02.
 
    ```powershell
-   ./scripts/dusk-pilot.ps1 -MySqlBin 'C:/Program Files/MySQL/MySQL Server 9.1/bin'
+   ./scripts/dusk-pilot.ps1
    ```
+
+   Jika MySQL dipasang di lokasi khusus atau runner menemukan beberapa instalasi, pilih folder `bin` yang sesuai dengan `-MySqlBin 'C:/Program Files/MySQL/MySQL Server 9.1/bin'`.
 
 5. Periksa hasil CLI dan XML JUnit di `storage/framework/dusk-pilot/<id-run>/`. Direktori itu juga memuat log PHP dan MySQL serta direktori data sementara. Pada kegagalan browser, periksa `tests/Browser/screenshots`, `tests/Browser/console`, dan `tests/Browser/source` sebelum mengulang, karena Dusk dapat membersihkan bukti dari putaran sebelumnya.
 

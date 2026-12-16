@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)]
+    [ValidateNotNullOrEmpty()]
     [string] $MySqlBin,
 
     [ValidateRange(1, 5)]
@@ -13,6 +13,40 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$mysqlBinaries = @('mysqld.exe', 'mysql.exe', 'mysqladmin.exe')
+
+if (-not $MySqlBin) {
+    $mysqlCandidates = @(
+        Get-Command mysqld.exe -CommandType Application -All -ErrorAction SilentlyContinue |
+            ForEach-Object { Split-Path -Parent $_.Source }
+
+        foreach ($programFiles in @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Select-Object -Unique) {
+            if ($programFiles) {
+                Get-ChildItem -Path (Join-Path $programFiles 'MySQL/MySQL Server */bin') -Directory -ErrorAction SilentlyContinue |
+                    Select-Object -ExpandProperty FullName
+            }
+        }
+    )
+
+    $mysqlMatches = @($mysqlCandidates | Select-Object -Unique | Where-Object {
+        $candidate = $_
+        $missing = @($mysqlBinaries | Where-Object {
+            -not (Test-Path -LiteralPath (Join-Path $candidate $_) -PathType Leaf)
+        })
+        $missing.Count -eq 0
+    })
+
+    if ($mysqlMatches.Count -eq 0) {
+        throw 'MySQL Server tidak ditemukan di PATH atau Program Files. Jika sudah terpasang, berikan -MySqlBin dengan folder yang berisi mysqld.exe, mysql.exe, dan mysqladmin.exe.'
+    }
+    if ($mysqlMatches.Count -gt 1) {
+        throw "Beberapa instalasi MySQL ditemukan. Pilih satu folder dengan -MySqlBin:`n$($mysqlMatches -join "`n")"
+    }
+
+    $MySqlBin = $mysqlMatches[0]
+    Write-Host "MySQL ditemukan di $MySqlBin"
+}
+
 $MySqlBin = (Resolve-Path -LiteralPath $MySqlBin).Path
 $serverBinary = Join-Path $MySqlBin 'mysqld.exe'
 $clientBinary = Join-Path $MySqlBin 'mysql.exe'
