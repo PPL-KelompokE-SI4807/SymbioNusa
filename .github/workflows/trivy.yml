@@ -1,0 +1,108 @@
+name: Trivy Security Scan
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout commit yang dipilih
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Siapkan Trivy
+        env:
+          TRIVY_VERSION: '0.77.0'
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$archive"
+          printf '%s  %s\n' "$TRIVY_SHA256" "$RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" trivy
+
+      - name: Pindai dependency dan kredensial
+        run: |
+          "$RUNNER_TEMP/trivy" fs --scanners vuln,secret --include-dev-deps \
+            --no-progress --exit-code 0 --format json --output "$RUNNER_TEMP/trivy-raw.json" .
+
+      - name: Buat ringkasan dan laporan Trivy
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          temporary = Path(os.environ["RUNNER_TEMP"])
+          raw_report = temporary / "trivy-raw.json"
+          results = json.loads(raw_report.read_text(encoding="utf-8"))["Results"]
+          raw_report.unlink()
+
+          lockfiles = {"composer.lock", "package-lock.json"}
+          scanned = {result["Target"] for result in results if result.get("Class") == "lang-pkgs"}
+          missing = lockfiles - scanned
+          if missing:
+              raise SystemExit(f"Lockfile tidak ditemukan dalam laporan: {', '.join(sorted(missing))}")
+
+          vulnerabilities = [
+              {
+                  "id": item.get("VulnerabilityID"),
+                  "package": item.get("PkgName"),
+                  "installed": item.get("InstalledVersion"),
+                  "fixed": item.get("FixedVersion"),
+                  "severity": item.get("Severity", "UNKNOWN"),
+              }
+              for result in results
+              for item in result.get("Vulnerabilities") or []
+          ]
+          severity_counts = Counter(item["severity"] for item in vulnerabilities)
+          # Repo publik. Hanya jumlah temuan kredensial yang dipublikasikan.
+          secret_count = sum(len(result.get("Secrets") or []) for result in results)
+          commit = os.environ["GITHUB_SHA"]
+          report = {
+              "commit": commit,
+              "lockfiles": sorted(lockfiles),
+              "vulnerability_counts": dict(sorted(severity_counts.items())),
+              "vulnerabilities": vulnerabilities,
+              "secret_count": secret_count,
+          }
+          (temporary / "trivy-report.json").write_text(
+              json.dumps(report, indent=2) + "\n", encoding="utf-8"
+          )
+
+          severity_lines = [
+              f"- {level}: {severity_counts[level]}"
+              for level in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
+          ]
+          summary = [
+              "## Hasil Trivy",
+              "",
+              f"Commit: `{commit}`",
+              "",
+              "Lockfile: `composer.lock`, `package-lock.json`",
+              "",
+              f"Temuan kerentanan dependency: **{len(vulnerabilities)}**",
+              *severity_lines,
+              "",
+              f"Temuan kredensial: **{secret_count}**",
+          ]
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as output:
+              output.write("\n".join(summary) + "\n")
+          PY
+
+      - name: Simpan laporan yang sudah disanitasi
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-report-${{ github.sha }}
+          path: ${{ runner.temp }}/trivy-report.json
+          if-no-files-found: error
+          retention-days: 30
