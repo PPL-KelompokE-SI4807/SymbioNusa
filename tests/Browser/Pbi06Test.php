@@ -5,6 +5,7 @@ namespace Tests\Browser;
 use App\Enums\OrderStatus;
 use App\Models\Invoice;
 use App\Support\Format;
+use Illuminate\Support\Facades\File;
 use Laravel\Dusk\Browser;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Browser\Concerns\BuildsFulfillmentFixtures;
@@ -14,6 +15,8 @@ use Tests\DuskTestCase;
 class Pbi06Test extends DuskTestCase
 {
     use BuildsFulfillmentFixtures;
+
+    private const INVOICE_SEQUENCE_DIGITS = 4;
 
     public function test_dsk_pbi06_001_seller_issues_invoice_and_buyer_sees_bill(): void
     {
@@ -39,8 +42,10 @@ class Pbi06Test extends DuskTestCase
             $first = $b->driver->getWindowHandle();
             $today = now('Asia/Jakarta');
             $prefix = 'INV-'.$today->year.'-';
-            $last = Invoice::where('nomor', 'like', $prefix.'%')->max('nomor');
-            $expected = $prefix.sprintf('%04d', 1 + (int) substr((string) $last, -4));
+            $pattern = '^'.$prefix.'[0-9]{'.self::INVOICE_SEQUENCE_DIGITS.'}$';
+            $last = Invoice::where('nomor', 'regexp', $pattern)->max('nomor');
+            $sequence = $last === null ? 1 : (int) substr($last, strlen($prefix)) + 1;
+            $expected = $prefix.str_pad((string) $sequence, self::INVOICE_SEQUENCE_DIGITS, '0', STR_PAD_LEFT);
             $openForm = function () use ($b, $form, $po, $today, $expected) {
                 $b->visit($form)->select('#invoice-po', (string) $po->getKey())->waitForText('480.000')
                     ->assertSee('800')->assertSee('600')->assertSee($po->buyer->nama)
@@ -76,7 +81,7 @@ class Pbi06Test extends DuskTestCase
             $b->refresh()->assertSee($expected)->click($link)->waitForLocation($path)->refresh()->assertSee($expected)->assertSee('480.000');
             if (! $duplicate) {
                 $directory = storage_path('framework/dusk-pilot/'.uniqid('pdf-'));
-                mkdir($directory);
+                File::ensureDirectoryExists($directory);
                 $b->driver->executeCustomCommand('/session/:sessionId/goog/cdp/execute', 'POST', [
                     'cmd' => 'Browser.setDownloadBehavior', 'params' => ['behavior' => 'allow', 'downloadPath' => realpath($directory)],
                 ]);
