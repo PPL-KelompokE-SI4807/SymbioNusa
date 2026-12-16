@@ -413,7 +413,7 @@ class DisputeService
                 }
                 $receipt->update($receiptUpdates);
 
-                // TODO(SYM-17): panggil ImpactCalculator setelah PBI-03 tersedia di staging.
+                // Pencatatan impact_logs dipicu otomatis oleh PurchaseOrderImpactObserver saat PO berubah ke SELESAI.
             }
 
             $this->recordAudit('dispute.resolved', $locked, ['status' => $previousStatus], [
