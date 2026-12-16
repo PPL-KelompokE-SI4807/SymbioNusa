@@ -28,7 +28,19 @@ if (-not $MySqlBin) {
         }
     )
 
-    $mysqlMatches = @($mysqlCandidates | Select-Object -Unique | Where-Object {
+    $seenCandidates = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $normalizedCandidates = foreach ($candidate in $mysqlCandidates) {
+        if (-not $candidate) { continue }
+        $resolved = Resolve-Path -LiteralPath $candidate -ErrorAction SilentlyContinue
+        if ($resolved) {
+            $normalized = $resolved.Path.TrimEnd('\', '/')
+            if ($seenCandidates.Add($normalized)) {
+                $normalized
+            }
+        }
+    }
+
+    $mysqlMatches = @($normalizedCandidates | Where-Object {
         $candidate = $_
         $missing = @($mysqlBinaries | Where-Object {
             -not (Test-Path -LiteralPath (Join-Path $candidate $_) -PathType Leaf)
