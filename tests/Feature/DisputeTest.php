@@ -143,9 +143,16 @@ class DisputeTest extends TestCase
             'jenis' => 'DISPUTE_OPENED',
         ]);
 
-        $this->actingAs($this->seller)
+        $download = $this->actingAs($this->seller)
             ->get(route('disputes.evidence', $dispute))
             ->assertOk();
+
+        $download->assertHeader('content-disposition');
+        $this->assertStringContainsString($dispute->evidenceFileName(), (string) $download->headers->get('content-disposition'));
+        $this->assertSame(
+            Storage::disk(DisputeService::DISK)->get($dispute->bukti_url),
+            $download->streamedContent(),
+        );
     }
 
     public function test_klaim_pada_po_selesai_diizinkan_dalam_3_hari_dan_ditolak_jika_lewat(): void

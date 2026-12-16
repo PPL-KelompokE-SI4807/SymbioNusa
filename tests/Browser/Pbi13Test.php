@@ -43,9 +43,11 @@ class Pbi13Test extends DuskTestCase
         ]);
 
         $pdfPath = $this->makeTempPdf('sampel.pdf');
+        $expectedPdfBytes = file_get_contents($pdfPath);
+        $this->assertIsString($expectedPdfBytes);
 
         try {
-            $this->browse(function (Browser $browser) use ($buyer, $seller, $order, $pdfPath): void {
+            $this->browse(function (Browser $browser) use ($buyer, $seller, $order, $pdfPath, $expectedPdfBytes): void {
                 $this->signInActor($browser, $buyer);
 
                 $browser->visitRoute('disputes.create')
@@ -66,9 +68,45 @@ class Pbi13Test extends DuskTestCase
 
                 $this->signInActor($browser, $seller);
 
+                $evidenceSelector = "a[href$=\"/sengketa/{$dispute->id_dispute}/bukti\"]";
+
                 $browser->visitRoute('disputes.show', $dispute)
                     ->waitForText('Sampel berbeda')
-                    ->assertSee('Unduh bukti laporan');
+                    ->assertSee('Unduh bukti laporan')
+                    ->assertSee($dispute->evidenceFileName())
+                    ->assertPresent($evidenceSelector);
+
+                // Ikuti href unduhan pada sesi Seller dan cocokkan nama serta isi berkas dengan fixture PDF asli.
+                $downloaded = $browser->driver->executeAsyncScript(<<<'JS'
+                    const selector = arguments[0];
+                    const done = arguments[arguments.length - 1];
+                    const link = document.querySelector(selector);
+                    if (!link) {
+                        done({ error: 'Link not found' });
+                        return;
+                    }
+                    fetch(link.href, { credentials: 'same-origin' })
+                        .then(async (res) => {
+                            const buf = await res.arrayBuffer();
+                            const bytes = new Uint8Array(buf);
+                            let bin = '';
+                            for (let i = 0; i < bytes.length; i++) {
+                                bin += String.fromCharCode(bytes[i]);
+                            }
+                            done({
+                                status: res.status,
+                                disposition: res.headers.get('content-disposition') || '',
+                                base64: btoa(bin),
+                            });
+                        })
+                        .catch((err) => done({ error: String(err) }));
+                JS, [$evidenceSelector]);
+
+                $this->assertIsArray($downloaded);
+                $this->assertArrayNotHasKey('error', $downloaded);
+                $this->assertSame(200, $downloaded['status']);
+                $this->assertStringContainsString($dispute->evidenceFileName(), $downloaded['disposition']);
+                $this->assertSame($expectedPdfBytes, base64_decode($downloaded['base64'], true));
             });
         } finally {
             @unlink($pdfPath);
