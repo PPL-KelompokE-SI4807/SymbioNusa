@@ -40,6 +40,6 @@
 ## Bukti
 
 - **Baseline Pilot (`dusk-pilot`, 2 putaran):** `3/3` (`31` asersi, `77,8s` & `36,5s`) — JUnit `storage/framework/dusk-pilot/003806eff659/run-1.xml` & `run-2.xml`.
-- **PBI-11 (`SYM-15`):** `6/6` (`41` asersi, `71,6s`) — JUnit `storage/framework/dusk-pilot/dfd5dd011ca3/run-1.xml`.
+- **PBI-11 (`SYM-15`):** `6/6` (`49` asersi, `46,3s`) — JUnit `storage/framework/dusk-pilot/c3d0d5620791/run-1.xml` (diperbarui pasca-review PR #41: klik tautan UI `Buka manifes angkut`, buka tab baru, serta verifikasi byte `%PDF-` melalui W3C `/session/:sessionId/print`; cetak dialog browser interaktif masih memakai `window.print()` karena `barryvdh/laravel-dompdf` belum terpasang).
 - **PBI-12 (`SYM-16`):** `9/9` (`69` asersi, `116,6s`) — JUnit `storage/framework/dusk-pilot/c769becb4f9b/run-1.xml`.
-- **PBI-13 (`SYM-17`):** `4/4` (`32` asersi, `72,7s`) — JUnit `storage/framework/dusk-pilot/b2924180bad1/run-1.xml`.
+- **PBI-13 (`SYM-17`):** `4/4` (`40` asersi, `46,2s`) — JUnit `storage/framework/dusk-pilot/7ef32244ad5a/run-1.xml` (diperbarui pasca-review PR #41: mengikuti `href` unduhan bukti pada sesi Seller dan mencocokkan `Content-Disposition` + isi biner PDF terhadap fixture asli; dilengkapi pengecekan nama & isi di `DisputeTest.php` dengan `17/17`, `174` asersi).
