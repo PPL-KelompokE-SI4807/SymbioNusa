@@ -24,7 +24,7 @@ class Pbi14Test extends DuskTestCase
         ]]);
         $tomorrow = now('Asia/Jakarta')->addDay()->toDateString();
 
-        $this->browse(function (Browser $browser) use ($buyer, $seller, $category, $tomorrow): void {
+        $this->browse(function (Browser $browser) use ($buyer, $category, $tomorrow): void {
             $this->signInActor($browser, $buyer);
             $browser->visitRoute('buyer.demands.create')
                 ->select('#categories_id_categories', (string) $category->getKey())
@@ -34,8 +34,6 @@ class Pbi14Test extends DuskTestCase
                 ->value('#berlaku_sampai', $tomorrow);
             $browser->click('#demand-form button[value="publish"]')->waitForLocation('/buyer/kebutuhan')
                 ->assertSee($category->nama)->refresh()->assertSee($category->nama);
-            $this->signInActor($browser, $seller);
-            $browser->visitRoute('seller.demands.index')->assertSee($category->nama)->assertSee('Sekali');
         });
 
         $demand = DemandRequest::where('companies_id_company', $buyer['user']->id_company)->sole();
@@ -43,6 +41,14 @@ class Pbi14Test extends DuskTestCase
         $this->assertSame('SEKALI', $demand->frekuensi->value);
         $this->assertSame('biru', $demand->spesifikasi_min['warna']);
         $this->assertSame($tomorrow, $demand->berlaku_sampai->toDateString());
+
+        $this->browse(function (Browser $browser) use ($seller, $category, $demand): void {
+            $this->signInActor($browser, $seller);
+            $card = 'section[data-card]:has(a[href="'.route('seller.demands.show', $demand).'"])';
+            $browser->visitRoute('seller.demands.index')
+                ->assertSeeIn($card, $category->nama)
+                ->assertSeeIn($card, 'Sekali');
+        });
     }
 
     public function test_dsk_pbi14_010_b3_is_excluded_from_category_options(): void
