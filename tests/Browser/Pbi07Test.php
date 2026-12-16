@@ -24,19 +24,26 @@ class Pbi07Test extends DuskTestCase
         $order = $invoice->purchaseOrder;
         $seller = $this->makeActor('SELLER', $order->seller);
 
-        $this->browse(function (Browser $browser) use ($invoice, $seller): void {
-            $this->submitProof($browser, $invoice, '2000000');
-            $browser->waitForText('Menunggu Verifikasi')->refresh()->assertSee($invoice->nomor);
-            $this->signInActor($browser, $seller);
-            $browser->visitRoute('seller.invoices.index')->assertSee($invoice->nomor)->assertSee('Menunggu Verifikasi');
-        });
+        try {
+            $this->browse(function (Browser $browser) use ($invoice, $seller): void {
+                $this->submitProof($browser, $invoice, '2000000');
+                $browser->waitForText('Menunggu Verifikasi')->refresh()->assertSee($invoice->nomor);
+                $this->signInActor($browser, $seller);
+                $browser->visitRoute('seller.invoices.index')->assertSee($invoice->nomor)->assertSee('Menunggu Verifikasi');
+            });
 
-        $payment = Payment::where('invoices_id_invoice', $invoice->getKey())->sole();
-        $this->assertTrue(Storage::disk('local')->exists($payment->bukti_url));
-        Storage::disk('local')->delete($payment->bukti_url);
-        $this->assertSame(PaymentVerificationStatus::MENUNGGU, $payment->status_verifikasi);
-        $this->assertSame(2000000.0, (float) $payment->nominal);
-        $this->assertSame(OrderStatus::INVOICED, $order->refresh()->status);
+            $payment = Payment::where('invoices_id_invoice', $invoice->getKey())->sole();
+            $this->assertTrue(Storage::disk('local')->exists($payment->bukti_url));
+            $this->assertSame(PaymentVerificationStatus::MENUNGGU, $payment->status_verifikasi);
+            $this->assertSame(2000000.0, (float) $payment->nominal);
+            $this->assertSame(OrderStatus::INVOICED, $order->refresh()->status);
+        } finally {
+            $paths = Payment::where('invoices_id_invoice', $invoice->getKey())
+                ->whereNotNull('bukti_url')->pluck('bukti_url');
+            foreach ($paths as $path) {
+                Storage::disk('local')->delete($path);
+            }
+        }
     }
 
     public function test_dsk_pbi07_002_underpayment_is_rejected(): void
