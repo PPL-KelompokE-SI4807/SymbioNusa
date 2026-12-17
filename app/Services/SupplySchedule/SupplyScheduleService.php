@@ -167,51 +167,59 @@ class SupplyScheduleService
             ]);
         }
 
+        $matches = $this->parseDecimalComponents($kg);
+        $sign = ($matches[1] ?? '') === '-' ? -1 : 1;
+        $wholeStr = ltrim($matches[2] ?? '0', '0');
+
+        if (strlen($wholeStr) > 10) {
+            $this->throwVolumeOutOfRange($sign < 0);
+        }
+
+        $whole = (int) ($wholeStr === '' ? '0' : $wholeStr);
+        $padded = str_pad($matches[3] ?? '', 3, '0');
+        $centiPart = (int) substr($padded, 0, 2);
+        $roundUp = (int) $padded[2] >= 5 ? 1 : 0;
+        $centikg = $sign * ($whole * 100 + $centiPart + $roundUp);
+
+        if ($centikg > self::MAX_VOLUME_CENTIKG) {
+            $this->throwVolumeOutOfRange(false);
+        }
+
+        return $centikg;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function parseDecimalComponents(int|float|string $kg): array
+    {
         $raw = match (true) {
             is_int($kg) => (string) $kg,
             is_float($kg) => number_format($kg, 6, '.', ''),
             default => trim($kg),
         };
 
-        if (preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', $raw, $matches) !== 1) {
-            $asFloat = (float) $kg;
-            if (! is_finite($asFloat) || abs($asFloat) > 9999999999.99) {
-                throw ValidationException::withMessages([
-                    'volume_per_periode_kg' => $asFloat < 0
-                        ? 'Volume per periode minimal 0,01 kg.'
-                        : 'Volume per periode maksimal 9.999.999.999,99 kg.',
-                ]);
-            }
-
-            $raw = number_format($asFloat, 6, '.', '');
-            preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', $raw, $matches);
+        if (preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', $raw, $matches) === 1) {
+            return $matches;
         }
 
-        $sign = ($matches[1] ?? '') === '-' ? -1 : 1;
-        $wholeStr = ltrim($matches[2] ?? '0', '0');
-
-        if (strlen($wholeStr) > 10) {
-            throw ValidationException::withMessages([
-                'volume_per_periode_kg' => $sign < 0
-                    ? 'Volume per periode minimal 0,01 kg.'
-                    : 'Volume per periode maksimal 9.999.999.999,99 kg.',
-            ]);
+        $asFloat = (float) $kg;
+        if (! is_finite($asFloat) || abs($asFloat) > 9999999999.99) {
+            $this->throwVolumeOutOfRange($asFloat < 0);
         }
 
-        $whole = (int) ($wholeStr === '' ? '0' : $wholeStr);
-        $fraction = $matches[3] ?? '';
-        $padded = str_pad($fraction, 3, '0');
-        $centiPart = (int) substr($padded, 0, 2);
-        $roundUp = (int) $padded[2] >= 5 ? 1 : 0;
-        $centikg = $sign * ($whole * 100 + $centiPart + $roundUp);
+        preg_match('/^([+-]?)(\d+)(?:\.(\d+))?$/', number_format($asFloat, 6, '.', ''), $matches);
 
-        if ($centikg > self::MAX_VOLUME_CENTIKG) {
-            throw ValidationException::withMessages([
-                'volume_per_periode_kg' => 'Volume per periode maksimal 9.999.999.999,99 kg.',
-            ]);
-        }
+        return $matches;
+    }
 
-        return $centikg;
+    private function throwVolumeOutOfRange(bool $isNegative): never
+    {
+        throw ValidationException::withMessages([
+            'volume_per_periode_kg' => $isNegative
+                ? 'Volume per periode minimal 0,01 kg.'
+                : 'Volume per periode maksimal 9.999.999.999,99 kg.',
+        ]);
     }
 
     public function fromCentikg(int $centikg): float

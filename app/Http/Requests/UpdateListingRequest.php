@@ -63,14 +63,8 @@ class UpdateListingRequest extends FormRequest
 
     public function withValidator(Validator $validator): void
     {
-        $validator->after(function ($validator) {
-            $categoryId = $this->input('categories_id_categories');
-            if (! $categoryId) {
-                return;
-            }
-
-            /** @var Category|null $category */
-            $category = Category::find($categoryId);
+        $validator->after(function (Validator $validator): void {
+            $category = $this->resolveSelectedCategory();
             if (! $category) {
                 return;
             }
@@ -82,45 +76,74 @@ class UpdateListingRequest extends FormRequest
                 );
             }
 
-            // Draf boleh belum lengkap; spesifikasi wajib ditegakkan saat publikasi.
-            if ($this->input('status') === 'PUBLISHED') {
-                $this->validateRequiredSpecifications($validator, $category);
-            }
-
             /** @var Listing|null $listing */
             $listing = $this->route('listing');
 
-            $replacesAttachment = $this->hasFile('surat_non_b3') || $this->hasFile('foto_sampel') || $this->hasFile('sertifikat_lab');
-            if ($listing && $replacesAttachment && $listing->isUnderInspection()) {
-                $validator->errors()->add(
-                    'surat_non_b3',
-                    'Lampiran bukti tidak dapat diganti selama listing sedang dalam proses inspeksi.'
-                );
-            }
+            $this->validateInspectionAttachmentLock($validator, $listing);
 
-            if ($this->input('status') === 'PUBLISHED' && $listing) {
-                $hasSurat = $this->hasFile('surat_non_b3')
-                    || $listing->attachments()->where('jenis', 'SURAT_NON_B3')->where('status', 'AKTIF')->exists();
-
-                if (! $hasSurat) {
-                    $validator->errors()->add(
-                        'surat_non_b3',
-                        'Surat pernyataan material non-B3 wajib diunggah untuk mempublikasikan listing.'
-                    );
-                }
-
-                if ((int) $category->wajib_sertifikat_lab === 1) {
-                    $hasLab = $this->hasFile('sertifikat_lab')
-                        || $listing->attachments()->where('jenis', 'SERTIFIKAT_LAB')->where('status', 'AKTIF')->exists();
-
-                    if (! $hasLab) {
-                        $validator->errors()->add(
-                            'sertifikat_lab',
-                            'Kategori ini mewajibkan lampiran sertifikat uji laboratorium yang masih berlaku.'
-                        );
-                    }
-                }
+            // Draf boleh belum lengkap; spesifikasi dan dokumen wajib ditegakkan saat publikasi.
+            if ($this->input('status') === 'PUBLISHED') {
+                $this->validateRequiredSpecifications($validator, $category);
+                $this->validatePublicationRequirements($validator, $category, $listing);
             }
         });
+    }
+
+    private function resolveSelectedCategory(): ?Category
+    {
+        $categoryId = $this->input('categories_id_categories');
+        if (! $categoryId) {
+            return null;
+        }
+
+        /** @var Category|null $category */
+        $category = Category::find($categoryId);
+
+        return $category;
+    }
+
+    private function validateInspectionAttachmentLock(Validator $validator, ?Listing $listing): void
+    {
+        $replacesAttachment = $this->hasFile('surat_non_b3')
+            || $this->hasFile('foto_sampel')
+            || $this->hasFile('sertifikat_lab');
+
+        if ($listing && $replacesAttachment && $listing->isUnderInspection()) {
+            $validator->errors()->add(
+                'surat_non_b3',
+                'Lampiran bukti tidak dapat diganti selama listing sedang dalam proses inspeksi.'
+            );
+        }
+    }
+
+    private function validatePublicationRequirements(Validator $validator, Category $category, ?Listing $listing): void
+    {
+        if (! $listing) {
+            return;
+        }
+
+        $hasSurat = $this->hasFile('surat_non_b3')
+            || $listing->attachments()->where('jenis', 'SURAT_NON_B3')->where('status', 'AKTIF')->exists();
+
+        if (! $hasSurat) {
+            $validator->errors()->add(
+                'surat_non_b3',
+                'Surat pernyataan material non-B3 wajib diunggah untuk mempublikasikan listing.'
+            );
+        }
+
+        if ((int) $category->wajib_sertifikat_lab !== 1) {
+            return;
+        }
+
+        $hasLab = $this->hasFile('sertifikat_lab')
+            || $listing->attachments()->where('jenis', 'SERTIFIKAT_LAB')->where('status', 'AKTIF')->exists();
+
+        if (! $hasLab) {
+            $validator->errors()->add(
+                'sertifikat_lab',
+                'Kategori ini mewajibkan lampiran sertifikat uji laboratorium yang masih berlaku.'
+            );
+        }
     }
 }
