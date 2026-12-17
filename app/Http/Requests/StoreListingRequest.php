@@ -65,14 +65,8 @@ class StoreListingRequest extends FormRequest
 
     public function withValidator(Validator $validator): void
     {
-        $validator->after(function ($validator) {
-            $categoryId = $this->input('categories_id_categories');
-            if (! $categoryId) {
-                return;
-            }
-
-            /** @var Category|null $category */
-            $category = Category::find($categoryId);
+        $validator->after(function (Validator $validator): void {
+            $category = $this->resolveSelectedCategory();
             if (! $category) {
                 return;
             }
@@ -84,26 +78,41 @@ class StoreListingRequest extends FormRequest
                 );
             }
 
-            // Draf boleh belum lengkap; spesifikasi wajib ditegakkan saat publikasi.
+            // Draf boleh belum lengkap; spesifikasi dan dokumen wajib ditegakkan saat publikasi.
             if ($this->input('status') === 'PUBLISHED') {
                 $this->validateRequiredSpecifications($validator, $category);
-            }
-
-            if ($this->input('status') === 'PUBLISHED') {
-                if (! $this->hasFile('surat_non_b3')) {
-                    $validator->errors()->add(
-                        'surat_non_b3',
-                        'Surat pernyataan material non-B3 wajib diunggah untuk mempublikasikan listing.'
-                    );
-                }
-
-                if ((int) $category->wajib_sertifikat_lab === 1 && ! $this->hasFile('sertifikat_lab')) {
-                    $validator->errors()->add(
-                        'sertifikat_lab',
-                        'Kategori ini mewajibkan lampiran sertifikat uji laboratorium yang masih berlaku.'
-                    );
-                }
+                $this->validatePublicationRequirements($validator, $category);
             }
         });
+    }
+
+    private function resolveSelectedCategory(): ?Category
+    {
+        $categoryId = $this->input('categories_id_categories');
+        if (! $categoryId) {
+            return null;
+        }
+
+        /** @var Category|null $category */
+        $category = Category::find($categoryId);
+
+        return $category;
+    }
+
+    private function validatePublicationRequirements(Validator $validator, Category $category): void
+    {
+        if (! $this->hasFile('surat_non_b3')) {
+            $validator->errors()->add(
+                'surat_non_b3',
+                'Surat pernyataan material non-B3 wajib diunggah untuk mempublikasikan listing.'
+            );
+        }
+
+        if ((int) $category->wajib_sertifikat_lab === 1 && ! $this->hasFile('sertifikat_lab')) {
+            $validator->errors()->add(
+                'sertifikat_lab',
+                'Kategori ini mewajibkan lampiran sertifikat uji laboratorium yang masih berlaku.'
+            );
+        }
     }
 }
