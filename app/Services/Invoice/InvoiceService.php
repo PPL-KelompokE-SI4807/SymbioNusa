@@ -32,44 +32,7 @@ class InvoiceService
     {
         for ($attempt = 1; $attempt <= self::NUMBER_ATTEMPTS; $attempt++) {
             try {
-                return DB::transaction(function () use ($po, $seller): Invoice {
-                    $lockedPo = PurchaseOrder::query()->lockForUpdate()->findOrFail($po->getKey());
-                    Gate::forUser($seller)->authorize('create', [Invoice::class, $lockedPo]);
-
-                    if ($lockedPo->invoice()->exists()) {
-                        throw ValidationException::withMessages([
-                            'purchase_orders_id_purchase_order' => 'Invoice untuk Purchase Order ini sudah diterbitkan.',
-                        ]);
-                    }
-
-                    if ($lockedPo->status !== OrderStatus::LOLOS_INSPEKSI) {
-                        throw ValidationException::withMessages([
-                            'purchase_orders_id_purchase_order' => 'Purchase Order belum lolos inspeksi.',
-                        ]);
-                    }
-
-                    $total = $this->calculateTotal($lockedPo);
-
-                    if ($total->isGreaterThan('9999999999.99')) {
-                        throw ValidationException::withMessages([
-                            'purchase_orders_id_purchase_order' => 'Total melebihi batas nominal invoice.',
-                        ]);
-                    }
-
-                    $issuedAt = now('Asia/Jakarta')->toImmutable();
-                    $invoice = $lockedPo->invoice()->create([
-                        'nomor' => $this->numbers->next($issuedAt),
-                        'total' => (string) $total,
-                        'jatuh_tempo' => $issuedAt->addDays(3)->toDateString(),
-                        'status' => InvoiceStatus::TERBIT->value,
-                    ]);
-
-                    OrderStateMachine::transition($lockedPo, OrderStatus::INVOICED, $seller, 'Invoice diterbitkan');
-
-                    $this->notifyBuyer($lockedPo, $invoice);
-
-                    return $invoice;
-                }, attempts: 3);
+                return $this->issueOnce($po, $seller);
             } catch (DomainException $exception) {
                 throw ValidationException::withMessages([
                     'purchase_orders_id_purchase_order' => $exception->getMessage(),
@@ -86,6 +49,48 @@ class InvoiceService
         throw ValidationException::withMessages([
             'purchase_orders_id_purchase_order' => 'Nomor invoice sedang digunakan. Silakan coba lagi.',
         ]);
+    }
+
+    private function issueOnce(PurchaseOrder $po, User $seller): Invoice
+    {
+        return DB::transaction(function () use ($po, $seller): Invoice {
+            $lockedPo = PurchaseOrder::query()->lockForUpdate()->findOrFail($po->getKey());
+            Gate::forUser($seller)->authorize('create', [Invoice::class, $lockedPo]);
+
+            if ($lockedPo->invoice()->exists()) {
+                throw ValidationException::withMessages([
+                    'purchase_orders_id_purchase_order' => 'Invoice untuk Purchase Order ini sudah diterbitkan.',
+                ]);
+            }
+
+            if ($lockedPo->status !== OrderStatus::LOLOS_INSPEKSI) {
+                throw ValidationException::withMessages([
+                    'purchase_orders_id_purchase_order' => 'Purchase Order belum lolos inspeksi.',
+                ]);
+            }
+
+            $total = $this->calculateTotal($lockedPo);
+
+            if ($total->isGreaterThan('9999999999.99')) {
+                throw ValidationException::withMessages([
+                    'purchase_orders_id_purchase_order' => 'Total melebihi batas nominal invoice.',
+                ]);
+            }
+
+            $issuedAt = now('Asia/Jakarta')->toImmutable();
+            $invoice = $lockedPo->invoice()->create([
+                'nomor' => $this->numbers->next($issuedAt),
+                'total' => (string) $total,
+                'jatuh_tempo' => $issuedAt->addDays(3)->toDateString(),
+                'status' => InvoiceStatus::TERBIT->value,
+            ]);
+
+            OrderStateMachine::transition($lockedPo, OrderStatus::INVOICED, $seller, 'Invoice diterbitkan');
+
+            $this->notifyBuyer($lockedPo, $invoice);
+
+            return $invoice;
+        }, attempts: 3);
     }
 
     public function void(Invoice $invoice, User $seller, string $reason): Invoice
