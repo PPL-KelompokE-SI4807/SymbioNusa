@@ -82,6 +82,29 @@ class PaymentTest extends TestCase
             ->assertSee($this->invoice->nomor);
     }
 
+    public function test_gagal_menyimpan_bukti_mengembalikan_buyer_ke_form_tanpa_payment(): void
+    {
+        $disk = Mockery::mock();
+        Storage::shouldReceive('disk')->with('local')->andReturn($disk);
+        $disk->shouldReceive('putFileAs')->once()->andReturnFalse();
+        $disk->shouldReceive('delete')->once()->andReturnFalse();
+
+        $this->actingAs($this->buyer)
+            ->from(route('buyer.invoices.pay', $this->invoice))
+            ->post(route('buyer.invoices.store', $this->invoice), [
+                'tgl_transfer' => now()->toDateString(),
+                'nominal' => 15000000,
+                'bank_asal' => 'BCA',
+                'nomor_rekening_asal' => '1234567890',
+                'nama_rekening_asal' => 'PT Pembeli Sukses',
+                'bukti' => UploadedFile::fake()->create('bukti.jpg', 200, 'image/jpeg'),
+            ])
+            ->assertRedirectBack()
+            ->assertSessionHasErrors(['bukti' => 'Bukti transfer gagal disimpan di server. Pilih ulang berkas dan coba lagi. Jika masih gagal, hubungi admin.']);
+
+        $this->assertSame(0, $this->invoice->payments()->count());
+    }
+
     /**
      * AC 1 & AC 2: Buyer dapat mengunggah bukti transfer yang valid dengan nominal sesuai.
      */
@@ -127,7 +150,7 @@ class PaymentTest extends TestCase
     public function test_file_dihapus_saat_transaksi_unggah_gagal_setelah_file_dan_record_dibuat(): void
     {
         $failure = new RuntimeException('Kegagalan notifikasi sebelum commit.');
-        $notification = Mockery::mock(NotificationService::class);
+        $notification = $this->mock(NotificationService::class);
         $notification->shouldReceive('send')->once()->andReturnUsing(function () use ($failure): never {
             $payment = $this->invoice->payments()->sole();
             Storage::disk('local')->assertExists($payment->bukti_url);
@@ -136,7 +159,7 @@ class PaymentTest extends TestCase
         });
 
         try {
-            (new PaymentService($notification))->createPayment(
+            app(PaymentService::class)->createPayment(
                 $this->invoice,
                 ['tgl_transfer' => now()->toDateString(), 'nominal' => 15000000],
                 UploadedFile::fake()->create('bukti_gagal.jpg', 100, 'image/jpeg'),
