@@ -3,13 +3,13 @@
 namespace App\Models;
 
 use App\Enums\OrderStatus;
+use App\Models\Concerns\HasPurchaseOrderInvoices;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Kolom sesuai DDL tabel `purchase_orders` (kolom DECIMAL di-cast "decimal:2", jadi berupa string).
@@ -40,6 +40,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class PurchaseOrder extends Model
 {
     use HasFactory;
+    use HasPurchaseOrderInvoices;
 
     protected $table = 'purchase_orders';
 
@@ -108,28 +109,6 @@ class PurchaseOrder extends Model
     {
         return $this->hasMany(OrderStatusHistory::class, 'purchase_orders_id_purchase_order', 'id_purchase_order')
             ->orderBy('id_order_status_history', 'asc');
-    }
-
-    /**
-     * @return HasOne<OrderStatusHistory, $this>
-     */
-    public function invoiceIssuance(): HasOne
-    {
-        return $this->hasOne(OrderStatusHistory::class, 'purchase_orders_id_purchase_order', 'id_purchase_order')
-            ->ofMany(['id_order_status_history' => 'min'], fn ($query) => $query->where('ke', OrderStatus::INVOICED->value));
-    }
-
-    /**
-     * @return HasOne<Invoice, $this>
-     */
-    public function invoice(): HasOne
-    {
-        return $this->hasOne(Invoice::class, 'purchase_orders_id_purchase_order', 'id_purchase_order');
-    }
-
-    public function invoices(): HasMany
-    {
-        return $this->hasMany(Invoice::class, 'purchase_orders_id_purchase_order', 'id_purchase_order');
     }
 
     /**
