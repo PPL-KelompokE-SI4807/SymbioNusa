@@ -44,9 +44,15 @@
                         </x-slot:head>
 
                         @foreach ($watchlists as $watchlist)
-                            @php($criteria = $watchlist->kriteria ?? [])
+                        @php($criteria = $watchlist->criteria())
                             <tr class="border-t border-outline-variant">
-                                <td class="px-3 py-2">{{ isset($criteria['kategori']) ? ($categories[$criteria['kategori']] ?? 'Kategori tidak tersedia') : 'Semua kategori' }}</td>
+                                <td class="px-3 py-2">
+                                    @forelse ($watchlist->categoryIds() as $id)
+                                        {{ $categories[$id] ?? 'Kategori tidak tersedia' }}{{ $loop->last ? '' : ',' }}
+                                    @empty
+                                        Semua kategori
+                                    @endforelse
+                                </td>
                                 <td class="px-3 py-2">{{ $criteria['wilayah'] ?? 'Semua wilayah' }}</td>
                                 <td class="px-3 py-2">
                                     @if (isset($criteria['volume_min']))

@@ -30,6 +30,26 @@ class Watchlist extends Model
         return ['kriteria' => 'array', 'aktif' => 'boolean'];
     }
 
+    /** @return array<string, mixed> */
+    public function criteria(): array
+    {
+        $criteria = $this->kriteria ?? [];
+        foreach (['lokasi' => 'wilayah', 'harga_maks' => 'harga_max', 'volume_min_kg' => 'volume_min'] as $old => $key) {
+            if (isset($criteria[$old])) {
+                $criteria[$key] ??= $criteria[$old];
+                unset($criteria[$old]);
+            }
+        }
+
+        return $criteria;
+    }
+
+    /** @return list<int> */
+    public function categoryIds(): array
+    {
+        return array_values(array_map('intval', (array) ($this->kriteria['kategori'] ?? [])));
+    }
+
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
