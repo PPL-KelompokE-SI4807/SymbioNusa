@@ -64,19 +64,24 @@ class StoreDemandRequestRequest extends FormRequest
             // Validasi spesifikasi minimal bila bukan draf dan kategori memiliki spec_schema
             $isPublish = $this->input('action', 'publish') === 'publish';
             if ($isPublish && is_array($category->spec_schema)) {
-                $spesifikasi = (array) $this->input('spesifikasi_min', []);
-                foreach ($category->spec_schema as $field) {
-                    $fieldName = $field['nama'];
-                    $isWajib = ! empty($field['wajib']);
-                    if ($isWajib && (! isset($spesifikasi[$fieldName]) || trim((string) $spesifikasi[$fieldName]) === '')) {
-                        $v->errors()->add(
-                            "spesifikasi_min.{$fieldName}",
-                            "Spesifikasi '{$fieldName}' wajib diisi untuk kategori material {$category->nama}."
-                        );
-                    }
-                }
+                $this->validateRequiredSpecifications($v, $category);
             }
         });
+    }
+
+    private function validateRequiredSpecifications(Validator $v, Category $category): void
+    {
+        $spesifikasi = (array) $this->input('spesifikasi_min', []);
+        foreach ($category->spec_schema as $field) {
+            $fieldName = $field['nama'];
+            $isWajib = ! empty($field['wajib']);
+            if ($isWajib && (trim((string) ($spesifikasi[$fieldName] ?? '')) === '')) {
+                $v->errors()->add(
+                    "spesifikasi_min.{$fieldName}",
+                    "Spesifikasi '{$fieldName}' wajib diisi untuk kategori material {$category->nama}."
+                );
+            }
+        }
     }
 
     /**
