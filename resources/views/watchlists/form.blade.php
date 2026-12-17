@@ -2,7 +2,9 @@
 
 @php
     $title = $watchlist->exists ? 'Ubah Pantauan' : 'Tambah Pantauan';
-    $criteria = $watchlist->kriteria ?? [];
+    $criteria = $watchlist->criteria();
+    $ids = $watchlist->categoryIds();
+    $selected = old('kriteria.kategori', count($ids) > 1 ? 'keep' : ($ids[0] ?? ''));
 @endphp
 
 @section('title', $title)
@@ -32,8 +34,13 @@
                         <x-ui.field label="Kategori material" for="kategori" name="kriteria.kategori">
                             <x-ui.select id="kategori" name="kriteria[kategori]" :aria-invalid="$errors->has('kriteria.kategori') ? 'true' : 'false'">
                                 <option value="">Semua kategori</option>
+                                @if (count($ids) > 1)
+                                    <option value="keep" @selected($selected === 'keep')>
+                                        {{ implode(', ', array_map(fn ($id) => $categories[$id] ?? 'Kategori tidak tersedia', $ids)) }}
+                                    </option>
+                                @endif
                                 @foreach ($categories as $id => $name)
-                                    <option value="{{ $id }}" @selected((string) old('kriteria.kategori', $criteria['kategori'] ?? '') === (string) $id)>{{ $name }}</option>
+                                    <option value="{{ $id }}" @selected(is_scalar($selected) && (string) $selected === (string) $id)>{{ $name }}</option>
                                 @endforeach
                             </x-ui.select>
                         </x-ui.field>

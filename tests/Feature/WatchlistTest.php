@@ -14,6 +14,26 @@ class WatchlistTest extends TestCase
 {
     use DatabaseTransactions;
 
+    public function test_buyer_can_view_and_keep_legacy_categories_when_editing(): void
+    {
+        $buyer = User::factory()->buyer()->create();
+        $first = Category::factory()->create();
+        $second = Category::factory()->create();
+        $ids = [$first->id_categories, $second->id_categories];
+        $watchlist = Watchlist::factory()->for($buyer, 'user')->create([
+            'kriteria' => ['kategori' => $ids, 'lokasi' => 'Bekasi', 'volume_min_kg' => 3000, 'harga_maks' => 500],
+        ]);
+
+        $this->actingAs($buyer)->get(route('watchlists.index'))
+            ->assertOk()->assertSeeText([$first->nama, $second->nama, 'Bekasi']);
+        $this->get(route('watchlists.edit', $watchlist))
+            ->assertOk()->assertSee('value="keep" selected', false)->assertSee('Bekasi');
+        $this->put(route('watchlists.update', $watchlist), [
+            'kriteria' => ['kategori' => 'keep', 'wilayah' => 'Bandung'], 'aktif' => '1',
+        ])->assertRedirectToRoute('watchlists.index');
+        $this->assertSame($ids, $watchlist->refresh()->kriteria['kategori']);
+    }
+
     public function test_buyer_and_seller_can_create_watchlists_with_optional_criteria(): void
     {
         $category = Category::factory()->create();

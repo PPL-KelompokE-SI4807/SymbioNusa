@@ -81,7 +81,7 @@ class MatchWatchlists
 
             foreach ($watchlists as $watchlist) {
                 $userId = (int) $watchlist->users_id_user;
-                if (isset($notified[$userId]) || ! $this->matches($watchlist->kriteria ?? [], $categoryId, $location, $volume, $price)) {
+                if (isset($notified[$userId]) || ! $this->matches($watchlist, $categoryId, $location, $volume, $price)) {
                     continue;
                 }
 
@@ -91,18 +91,18 @@ class MatchWatchlists
         });
     }
 
-    /** @param array<string, mixed> $criteria */
     private function matches(
-        array $criteria,
+        Watchlist $watchlist,
         int $categoryId,
         ?string $location,
         string|float|int $volume,
         string|float|int|null $price,
     ): bool {
-        $category = $criteria['kategori'] ?? null;
+        $criteria = $watchlist->criteria();
+        $categories = $watchlist->categoryIds();
         $region = trim($criteria['wilayah'] ?? '');
 
-        return ($category === null || (int) $category === $categoryId)
+        return ($categories === [] || in_array($categoryId, $categories, true))
             && ($region === '' || mb_stripos($location ?? '', $region) !== false)
             && $this->inRange($volume, $criteria['volume_min'] ?? null, $criteria['volume_max'] ?? null)
             && $this->inRange($price, $criteria['harga_min'] ?? null, $criteria['harga_max'] ?? null);

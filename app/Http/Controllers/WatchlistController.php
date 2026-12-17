@@ -71,8 +71,13 @@ class WatchlistController extends Controller
 
     public function update(WatchlistRequest $request, Watchlist $watchlist): RedirectResponse
     {
+        $criteria = $request->validated('kriteria');
+        if (($criteria['kategori'] ?? null) === 'keep') {
+            $criteria['kategori'] = $watchlist->categoryIds();
+        }
+
         $watchlist->update([
-            'kriteria' => $request->validated('kriteria'),
+            'kriteria' => $criteria,
             'aktif' => $request->boolean('aktif'),
         ]);
 

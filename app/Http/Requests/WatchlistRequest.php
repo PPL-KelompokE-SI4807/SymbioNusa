@@ -19,9 +19,13 @@ class WatchlistRequest extends FormRequest
 
     public function rules(): array
     {
+        $watchlist = $this->route('watchlist');
+        $keepCategories = $watchlist instanceof Watchlist && count($watchlist->categoryIds()) > 1
+            && $this->input('kriteria.kategori') === 'keep';
+
         return [
             'kriteria' => ['nullable', 'array:kategori,wilayah,volume_min,volume_max,harga_min,harga_max'],
-            'kriteria.kategori' => ['nullable', 'integer', 'exists:categories,id_categories'],
+            'kriteria.kategori' => $keepCategories ? ['in:keep'] : ['nullable', 'integer', 'exists:categories,id_categories'],
             'kriteria.wilayah' => ['nullable', 'string', 'max:150'],
             'kriteria.volume_min' => ['nullable', 'numeric', 'min:0'],
             'kriteria.volume_max' => ['nullable', 'numeric', 'min:0', ...($this->filled('kriteria.volume_min') ? ['gte:kriteria.volume_min'] : [])],
