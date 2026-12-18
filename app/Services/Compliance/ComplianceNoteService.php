@@ -2,8 +2,10 @@
 
 namespace App\Services\Compliance;
 
+use App\Enums\ComplianceNoteKind;
 use App\Enums\ComplianceNoteStatus;
 use App\Models\ComplianceNote;
+use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -108,5 +110,52 @@ class ComplianceNoteService
             'ditindaklanjuti' => $ditindaklanjuti,
             'selesai' => $selesai,
         ];
+    }
+
+    /**
+     * Catat temuan atau peringatan baru untuk sebuah perusahaan.
+     *
+     * @param  array{companies_id_company: int|string, jenis: string, deskripsi: string, tenggat: string}  $data
+     */
+    public function create(array $data, User $actor): ComplianceNote
+    {
+        $kind = ComplianceNoteKind::from((string) $data['jenis']);
+        $initialStatus = $kind === ComplianceNoteKind::PERINGATAN
+            ? ComplianceNoteStatus::PERINGATAN
+            : ComplianceNoteStatus::TEMUAN;
+
+        return DB::transaction(function () use ($data, $actor, $kind, $initialStatus): ComplianceNote {
+            return ComplianceNote::create([
+                'companies_id_company' => (int) $data['companies_id_company'],
+                'users_id_user' => (int) $actor->id_user,
+                'jenis' => $kind,
+                'deskripsi' => trim((string) $data['deskripsi']),
+                'tenggat' => (string) $data['tenggat'],
+                'status_tindak_lanjut' => $initialStatus,
+            ]);
+        });
+    }
+
+    /**
+     * Perbarui status tindak lanjut sebuah catatan kepatuhan.
+     */
+    public function updateStatus(ComplianceNote $note, ComplianceNoteStatus $status): ComplianceNote
+    {
+        return DB::transaction(function () use ($note, $status): ComplianceNote {
+            $note->status_tindak_lanjut = $status;
+            $note->save();
+
+            return $note->fresh(['company', 'creator']) ?? $note;
+        });
+    }
+
+    /**
+     * Hapus catatan kepatuhan yang keliru (otorisasi pembuat dicek lewat Policy).
+     */
+    public function delete(ComplianceNote $note): void
+    {
+        DB::transaction(function () use ($note): void {
+            $note->delete();
+        });
     }
 }
