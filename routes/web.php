@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\Admin\CompanyVerificationController;
+use App\Http\Controllers\Admin\ComplianceNoteController;
 use App\Http\Controllers\Admin\InspectionAssignmentController;
 use App\Http\Controllers\Admin\ListingModerationController;
 use App\Http\Controllers\Admin\ReviewModerationController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CompanyComplianceNoteController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\CompanyDocumentController;
 use App\Http\Controllers\DashboardController;
@@ -197,6 +199,21 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{inspection}/lampiran', [InspectionResultController::class, 'download'])->name('download');
         Route::get('/{inspection}/bukti-listing/{attachment}', [InspectionResultController::class, 'downloadListingEvidence'])
             ->name('listing-evidence.download');
+    });
+
+    // PBI-20 (SYM-24): Pengawasan & Tindak Lanjut DLH (Admin mengelola & ekspor; Seller/Buyer melihat catatan perusahaan sendiri)
+    Route::prefix('admin/pengawasan-dlh')->name('admin.compliance-notes.')->group(function () {
+        Route::get('/', [ComplianceNoteController::class, 'index'])->name('index');
+        Route::post('/', [ComplianceNoteController::class, 'store'])->name('store');
+        Route::get('/ekspor', [ComplianceNoteController::class, 'export'])->name('export');
+        Route::get('/{complianceNote}', [ComplianceNoteController::class, 'show'])->whereNumber('complianceNote')->name('show');
+        Route::patch('/{complianceNote}/status', [ComplianceNoteController::class, 'updateStatus'])->whereNumber('complianceNote')->name('update-status');
+        Route::delete('/{complianceNote}', [ComplianceNoteController::class, 'destroy'])->whereNumber('complianceNote')->name('destroy');
+    });
+
+    Route::prefix('catatan-kepatuhan')->name('compliance-notes.')->group(function () {
+        Route::get('/', [CompanyComplianceNoteController::class, 'index'])->name('index');
+        Route::get('/{complianceNote}', [CompanyComplianceNoteController::class, 'show'])->whereNumber('complianceNote')->name('show');
     });
 
     // PBI-09 (SYM-13): Listing Sisa Produksi (Seller)
