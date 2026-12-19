@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
+use ZipArchive;
 
 #[Group('SYM-24')]
 class ComplianceNoteTest extends TestCase
@@ -179,5 +180,104 @@ class ComplianceNoteTest extends TestCase
             ->assertOk()
             ->assertSee($noteB1->deskripsi)
             ->assertDontSee($noteA1->deskripsi);
+    }
+
+    public function test_admin_dapat_mengekspor_laporan_excel_tersaring_dan_menjaga_karakter_khusus(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $companyA = Company::factory()->seller()->create(['nama' => 'PT Ekspor Lestari & Co']);
+        $companyB = Company::factory()->buyer()->create(['nama' => 'PT Lainnya Abadi']);
+
+        $specialDesc = "Evaluasi résidu non-B3:\nBaris kedua dengan <simbol> & \"kutipan\"";
+        $noteIncluded = ComplianceNote::factory()->temuan()->forCompany($companyA)->createdBy($admin)->create([
+            'deskripsi' => $specialDesc,
+        ]);
+        $noteExcluded = ComplianceNote::factory()->peringatan()->forCompany($companyB)->createdBy($admin)->create([
+            'deskripsi' => 'Catatan perusahaan lain tidak ikut ekspor tersaring',
+        ]);
+
+        // Ekspor tersaring untuk companyA + status TEMUAN
+        $response = $this->actingAs($admin)->get(route('admin.compliance-notes.export', [
+            'company_id' => $companyA->id_company,
+            'status' => ComplianceNoteStatus::TEMUAN->value,
+        ]));
+
+        $response->assertOk();
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $response->headers->get('content-type')
+        );
+
+        $file = $response->getFile();
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($file->getPathname()) === true);
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        $this->assertIsString($sheetXml);
+        $xml = simplexml_load_string($sheetXml);
+        $this->assertNotFalse($xml);
+
+        $rows = [];
+        foreach ($xml->sheetData->row as $row) {
+            $cells = [];
+            foreach ($row->c as $cell) {
+                $cells[] = (string) $cell->is->t;
+            }
+            $rows[] = $cells;
+        }
+
+        // Baris 1 = header, baris 2 = noteIncluded saja
+        $this->assertCount(2, $rows);
+        $this->assertSame('ID Catatan', $rows[0][0]);
+        $this->assertSame((string) $noteIncluded->id_compliance_note, $rows[1][0]);
+        $this->assertSame('PT Ekspor Lestari & Co', $rows[1][1]);
+        $this->assertSame('Temuan', $rows[1][2]);
+        $this->assertSame($specialDesc, $rows[1][3]);
+        $this->assertStringNotContainsString((string) $noteExcluded->id_compliance_note, $sheetXml);
+    }
+
+    public function test_ekspor_mencakup_seluruh_halaman_tanpa_terpotong_paginasi(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $company = Company::factory()->seller()->create();
+
+        $createdIds = ComplianceNote::factory()
+            ->count(12)
+            ->temuan()
+            ->forCompany($company)
+            ->createdBy($admin)
+            ->create()
+            ->pluck('id_compliance_note')
+            ->map(fn ($id) => (string) $id)
+            ->all();
+
+        $response = $this->actingAs($admin)->get(route('admin.compliance-notes.export', [
+            'company_id' => $company->id_company,
+        ]));
+
+        $response->assertOk();
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($response->getFile()->getPathname()) === true);
+        $sheetXml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+
+        $xml = simplexml_load_string($sheetXml);
+        $this->assertNotFalse($xml);
+
+        $exportedIds = [];
+        foreach ($xml->sheetData->row as $index => $row) {
+            if ((int) $row['r'] === 1) {
+                continue;
+            }
+            $exportedIds[] = (string) $row->c[0]->is->t;
+        }
+
+        $this->assertCount(12, $exportedIds);
+        $this->assertSame(array_values(array_unique($exportedIds)), $exportedIds);
+        foreach ($createdIds as $id) {
+            $this->assertContains($id, $exportedIds);
+        }
     }
 }
