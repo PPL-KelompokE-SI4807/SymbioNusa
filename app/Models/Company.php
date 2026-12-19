@@ -117,4 +117,9 @@ class Company extends Model
     {
         return $this->hasMany(Dispute::class, 'companies_id_company', 'id_company');
     }
+
+    public function complianceNotes(): HasMany
+    {
+        return $this->hasMany(ComplianceNote::class, 'companies_id_company', 'id_company');
+    }
 }

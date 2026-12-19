@@ -31,7 +31,7 @@
                 ['label' => 'Sengketa & Klaim', 'icon' => 'scale', 'route' => 'disputes.index', 'active' => 'disputes.*'],
             ],
             'PENGAWASAN' => [
-                ['label' => 'Pengawasan DLH', 'icon' => 'eye', 'route' => null],
+                ['label' => 'Pengawasan DLH', 'icon' => 'eye', 'route' => 'admin.compliance-notes.index', 'active' => 'admin.compliance-notes.*'],
                 ['label' => 'Moderasi Ulasan', 'icon' => 'star', 'route' => 'admin.reviews.index', 'active' => 'admin.reviews.*'],
             ],
         ],
