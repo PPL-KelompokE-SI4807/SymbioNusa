@@ -103,4 +103,81 @@ class ComplianceNoteTest extends TestCase
         $this->assertSame(513, mb_strlen((string) $note->deskripsi));
         $this->assertSame($longText, $note->deskripsi);
     }
+
+    public function test_admin_dapat_memperbarui_status_tindak_lanjut(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $note = ComplianceNote::factory()->temuan()->createdBy($admin)->create();
+
+        foreach ([
+            ComplianceNoteStatus::PERINGATAN,
+            ComplianceNoteStatus::DITINDAKLANJUTI,
+            ComplianceNoteStatus::SELESAI,
+        ] as $nextStatus) {
+            $response = $this->actingAs($admin)->patch(
+                route('admin.compliance-notes.update-status', $note),
+                ['status_tindak_lanjut' => $nextStatus->value]
+            );
+
+            $response->assertRedirect(route('admin.compliance-notes.show', $note));
+            $this->assertSame($nextStatus, $note->fresh()?->status_tindak_lanjut);
+        }
+    }
+
+    public function test_pembaruan_status_ditolak_bila_nilai_enum_tidak_valid(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $note = ComplianceNote::factory()->temuan()->createdBy($admin)->create();
+
+        $response = $this->actingAs($admin)->patch(
+            route('admin.compliance-notes.update-status', $note),
+            ['status_tindak_lanjut' => 'STATUS_TIDAK_ADA']
+        );
+
+        $response->assertSessionHasErrors('status_tindak_lanjut');
+        $this->assertSame(ComplianceNoteStatus::TEMUAN, $note->fresh()?->status_tindak_lanjut);
+    }
+
+    public function test_admin_dapat_menyaring_daftar_berdasarkan_perusahaan_status_dan_pencarian(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $companyA = Company::factory()->seller()->create(['nama' => 'PT Sirkular Alpha Unik']);
+        $companyB = Company::factory()->buyer()->create(['nama' => 'PT Daur Beta Unik']);
+
+        $noteA1 = ComplianceNote::factory()->temuan()->forCompany($companyA)->createdBy($admin)->create([
+            'deskripsi' => 'Temuan Alpha Pertama',
+        ]);
+        $noteA2 = ComplianceNote::factory()->peringatan()->forCompany($companyA)->createdBy($admin)->create([
+            'deskripsi' => 'Peringatan Alpha Kedua',
+        ]);
+        $noteB1 = ComplianceNote::factory()->temuan()->forCompany($companyB)->createdBy($admin)->create([
+            'deskripsi' => 'Temuan Beta Ketiga',
+        ]);
+
+        // Filter perusahaan A
+        $this->actingAs($admin)
+            ->get(route('admin.compliance-notes.index', ['company_id' => $companyA->id_company]))
+            ->assertOk()
+            ->assertSee($noteA1->deskripsi)
+            ->assertSee($noteA2->deskripsi)
+            ->assertDontSee($noteB1->deskripsi);
+
+        // Gabungan filter perusahaan A + status PERINGATAN
+        $this->actingAs($admin)
+            ->get(route('admin.compliance-notes.index', [
+                'company_id' => $companyA->id_company,
+                'status' => ComplianceNoteStatus::PERINGATAN->value,
+            ]))
+            ->assertOk()
+            ->assertSee($noteA2->deskripsi)
+            ->assertDontSee($noteA1->deskripsi)
+            ->assertDontSee($noteB1->deskripsi);
+
+        // Pencarian nama perusahaan
+        $this->actingAs($admin)
+            ->get(route('admin.compliance-notes.index', ['search' => 'Daur Beta Unik']))
+            ->assertOk()
+            ->assertSee($noteB1->deskripsi)
+            ->assertDontSee($noteA1->deskripsi);
+    }
 }
