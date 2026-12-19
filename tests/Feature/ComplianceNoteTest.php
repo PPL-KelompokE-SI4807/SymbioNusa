@@ -280,4 +280,90 @@ class ComplianceNoteTest extends TestCase
             $this->assertContains($id, $exportedIds);
         }
     }
+
+    public function test_admin_pembuat_dapat_menghapus_catatan_keliru(): void
+    {
+        $creator = User::factory()->admin()->create();
+        $note = ComplianceNote::factory()->temuan()->createdBy($creator)->create();
+
+        $response = $this->actingAs($creator)->delete(route('admin.compliance-notes.destroy', $note));
+
+        $response->assertRedirect(route('admin.compliance-notes.index'));
+        $this->assertDatabaseMissing('compliance_notes', [
+            'id_compliance_note' => $note->id_compliance_note,
+        ]);
+    }
+
+    public function test_admin_lain_tidak_dapat_menghapus_catatan_milik_admin_pembuat(): void
+    {
+        $creator = User::factory()->admin()->create();
+        $otherAdmin = User::factory()->admin()->create();
+        $note = ComplianceNote::factory()->temuan()->createdBy($creator)->create();
+
+        $this->actingAs($otherAdmin)
+            ->delete(route('admin.compliance-notes.destroy', $note))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('compliance_notes', [
+            'id_compliance_note' => $note->id_compliance_note,
+        ]);
+    }
+
+    public function test_seller_dan_buyer_hanya_dapat_melihat_catatan_perusahaan_sendiri(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $seller = User::factory()->seller()->create();
+        $buyer = User::factory()->buyer()->create();
+
+        $sellerNote = ComplianceNote::factory()->temuan()->createdBy($admin)->create([
+            'companies_id_company' => $seller->id_company,
+            'deskripsi' => 'Catatan khusus perusahaan Seller',
+        ]);
+        $buyerNote = ComplianceNote::factory()->peringatan()->createdBy($admin)->create([
+            'companies_id_company' => $buyer->id_company,
+            'deskripsi' => 'Catatan khusus perusahaan Buyer',
+        ]);
+
+        // Seller hanya melihat catatan miliknya dan ditolak untuk milik Buyer serta aksi Admin
+        $this->actingAs($seller)
+            ->get(route('compliance-notes.index'))
+            ->assertOk()
+            ->assertSee($sellerNote->deskripsi)
+            ->assertDontSee($buyerNote->deskripsi);
+
+        $this->actingAs($seller)->get(route('compliance-notes.show', $sellerNote))->assertOk();
+        $this->actingAs($seller)->get(route('compliance-notes.show', $buyerNote))->assertForbidden();
+        $this->actingAs($seller)->get(route('admin.compliance-notes.index'))->assertForbidden();
+        $this->actingAs($seller)->post(route('admin.compliance-notes.store'), [])->assertForbidden();
+        $this->actingAs($seller)->patch(route('admin.compliance-notes.update-status', $sellerNote), [
+            'status_tindak_lanjut' => ComplianceNoteStatus::SELESAI->value,
+        ])->assertForbidden();
+        $this->actingAs($seller)->delete(route('admin.compliance-notes.destroy', $sellerNote))->assertForbidden();
+        $this->actingAs($seller)->get(route('admin.compliance-notes.export'))->assertForbidden();
+
+        // Buyer hanya melihat catatan miliknya dan ditolak untuk milik Seller serta aksi Admin
+        $this->actingAs($buyer)
+            ->get(route('compliance-notes.index'))
+            ->assertOk()
+            ->assertSee($buyerNote->deskripsi)
+            ->assertDontSee($sellerNote->deskripsi);
+
+        $this->actingAs($buyer)->get(route('compliance-notes.show', $buyerNote))->assertOk();
+        $this->actingAs($buyer)->get(route('compliance-notes.show', $sellerNote))->assertForbidden();
+        $this->actingAs($buyer)->get(route('admin.compliance-notes.index'))->assertForbidden();
+        $this->actingAs($buyer)->get(route('admin.compliance-notes.export'))->assertForbidden();
+    }
+
+    public function test_inspector_ditolak_mengakses_pengawasan_dlh(): void
+    {
+        $inspector = User::factory()->inspector()->create();
+        $note = ComplianceNote::factory()->create();
+
+        $this->actingAs($inspector)->get(route('admin.compliance-notes.index'))->assertForbidden();
+        $this->actingAs($inspector)->get(route('admin.compliance-notes.show', $note))->assertForbidden();
+        $this->actingAs($inspector)->get(route('admin.compliance-notes.export'))->assertForbidden();
+        $this->actingAs($inspector)->post(route('admin.compliance-notes.store'), [])->assertForbidden();
+        $this->actingAs($inspector)->get(route('compliance-notes.index'))->assertForbidden();
+        $this->actingAs($inspector)->get(route('compliance-notes.show', $note))->assertForbidden();
+    }
 }
