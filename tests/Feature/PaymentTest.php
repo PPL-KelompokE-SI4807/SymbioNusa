@@ -147,6 +147,38 @@ class PaymentTest extends TestCase
         ]);
     }
 
+    public function test_bukti_parsial_dihapus_saat_adapter_melempar_runtime_exception(): void
+    {
+        $disk = Storage::disk('local');
+        $adapter = Mockery::mock($disk);
+        Storage::shouldReceive('disk')->with('local')->andReturn($adapter);
+        $failure = new RuntimeException('Penulisan bukti terputus.');
+        $adapter->shouldReceive('putFileAs')->once()->andReturnUsing(
+            function (string $directory, UploadedFile $file, string $filename) use ($disk, $failure): never {
+                $path = $directory.'/'.$filename;
+                $this->assertTrue($disk->put($path, 'parsial'));
+                $disk->assertExists($path);
+
+                throw $failure;
+            }
+        );
+
+        try {
+            app(PaymentService::class)->createPayment(
+                $this->invoice,
+                ['tgl_transfer' => now()->toDateString(), 'nominal' => 15000000],
+                UploadedFile::fake()->create('bukti.jpg', 100, 'image/jpeg'),
+                $this->buyer,
+            );
+            $this->fail('Penulisan seharusnya gagal.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame(0, $this->invoice->payments()->count());
+        $this->assertSame([], $disk->allFiles('payments'));
+    }
+
     public function test_file_dihapus_saat_transaksi_unggah_gagal_setelah_file_dan_record_dibuat(): void
     {
         $failure = new RuntimeException('Kegagalan notifikasi sebelum commit.');

@@ -46,6 +46,8 @@ class PaymentService
 
             // Simpan berkas bukti transfer ke disk privat 'local' hanya setelah seluruh pemeriksaan status lolos
             $filename = Str::uuid().'-'.$file->hashName();
+            $path = 'payments/'.$filename;
+
             try {
                 $stored = $disk->putFileAs('payments', $file, $filename);
             } catch (FilesystemException $exception) {
@@ -54,13 +56,6 @@ class PaymentService
             }
 
             if (! $stored) {
-                // Bersihkan juga berkas parsial jika penulisan terhenti.
-                try {
-                    $disk->delete('payments/'.$filename);
-                } catch (FilesystemException $exception) {
-                    report($exception);
-                }
-
                 throw ValidationException::withMessages([
                     'bukti' => 'Bukti transfer gagal disimpan di server. Pilih ulang berkas dan coba lagi. Jika masih gagal, hubungi admin.',
                 ]);
@@ -93,8 +88,14 @@ class PaymentService
         try {
             return DB::transaction($create, attempts: 3);
         } catch (Throwable $exception) {
-            if ($path !== null && ! $disk->delete($path)) {
-                throw new RuntimeException('Gagal membersihkan bukti transfer setelah transaksi gagal.', previous: $exception);
+            if ($path !== null) {
+                try {
+                    if (! $disk->delete($path)) {
+                        report(new RuntimeException('Gagal membersihkan bukti transfer setelah transaksi gagal.', previous: $exception));
+                    }
+                } catch (Throwable $cleanupFailure) {
+                    report($cleanupFailure);
+                }
             }
 
             throw $exception;
