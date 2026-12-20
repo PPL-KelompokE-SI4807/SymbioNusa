@@ -33,14 +33,7 @@ class OrderImpactRecorder
             }
 
             $categoryId = $order->rfqContract?->listing?->categories_id_categories;
-            $shipment = ShipmentManifest::query()
-                ->where('purchase_orders_id_purchase_order', $order->id_purchase_order)
-                ->where('status', ShipmentStatus::TIBA)
-                ->whereHas('goodsReceipt')
-                ->with('goodsReceipt')
-                ->orderByDesc('id_shipment_manifest')
-                ->first();
-            $receipt = $shipment?->goodsReceipt;
+            $receipt = $this->latestArrivedShipment($order)?->goodsReceipt;
 
             if ($categoryId === null || $receipt === null || $order->jarak_km === null) {
                 return $this->skip($order, 'Kategori, penerimaan, atau jarak pengiriman belum tersedia.');
@@ -60,12 +53,8 @@ class OrderImpactRecorder
                 return $this->skip($order, $exception->getMessage());
             }
 
-            foreach ($impact as $field => $value) {
-                $max = $field === 'tonase_ton' ? '9999999.999' : '9999999999.99';
-
-                if (BigDecimal::of($value)->abs()->isGreaterThan($max)) {
-                    return $this->skip($order, 'Hasil dampak melebihi kapasitas kolom penyimpanan.');
-                }
+            if (! $this->fitsStorage($impact)) {
+                return $this->skip($order, 'Hasil dampak melebihi kapasitas kolom penyimpanan.');
             }
 
             // Pada konflik unik PO, pertahankan semua nilai dari pencatatan pertama.
@@ -78,6 +67,33 @@ class OrderImpactRecorder
 
             return $order->impactLogs()->lockForUpdate()->firstOrFail();
         }, attempts: 3);
+    }
+
+    private function latestArrivedShipment(PurchaseOrder $order): ?ShipmentManifest
+    {
+        return ShipmentManifest::query()
+            ->where('purchase_orders_id_purchase_order', $order->id_purchase_order)
+            ->where('status', ShipmentStatus::TIBA)
+            ->whereHas('goodsReceipt')
+            ->with('goodsReceipt')
+            ->orderByDesc('id_shipment_manifest')
+            ->first();
+    }
+
+    /**
+     * @param  array<string, string>  $impact
+     */
+    private function fitsStorage(array $impact): bool
+    {
+        foreach ($impact as $field => $value) {
+            $max = $field === 'tonase_ton' ? '9999999.999' : '9999999999.99';
+
+            if (BigDecimal::of($value)->abs()->isGreaterThan($max)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function skip(PurchaseOrder $order, string $reason): null
