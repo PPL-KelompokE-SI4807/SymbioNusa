@@ -89,14 +89,24 @@ class ImpactFactorServiceTest extends TestCase
         $this->assertSame(2, $next->category->impactFactors()->count());
     }
 
-    public function test_activation_rejects_versions_before_their_effective_date(): void
+    public function test_dsk_pbi03_086_activation_rejects_versions_before_their_effective_date(): void
     {
-        $queued = ImpactFactor::factory()->create(['berlaku_dari' => now('Asia/Jakarta')->addDay()->toDateString()]);
+        $active = ImpactFactor::factory()->create(['aktif' => true, 'versi' => 1]);
+        $queued = ImpactFactor::factory()->create([
+            'categories_id_categories' => $active->categories_id_categories,
+            'versi' => 3,
+            'berlaku_dari' => now('Asia/Jakarta')->addDay()->toDateString(),
+        ]);
 
-        $this->expectException(ValidationException::class);
-        $this->expectExceptionMessage('Versi hanya bisa diaktifkan mulai tanggal berlaku.');
+        try {
+            app(ImpactFactorService::class)->activate($queued);
+            $this->fail('Versi dengan tanggal berlaku mendatang harus ditolak.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('Versi hanya bisa diaktifkan mulai tanggal berlaku.', $exception->getMessage());
+        }
 
-        app(ImpactFactorService::class)->activate($queued);
+        $this->assertTrue($active->fresh()->aktif);
+        $this->assertFalse($queued->fresh()->aktif);
     }
 
     public function test_activation_rejects_incomplete_legacy_versions(): void
