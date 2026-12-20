@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\Route;
  */
 final class BuyerDashboardBuilder
 {
+    private const TIMEZONE = 'Asia/Jakarta';
+
     public function __construct(
         private readonly DashboardSupport $support,
         private readonly OrderFlowBuilder $flowBuilder,
@@ -30,7 +32,7 @@ final class BuyerDashboardBuilder
      */
     public function build(int $companyId): array
     {
-        $today = Carbon::now('Asia/Jakarta')->startOfDay();
+        $today = Carbon::now(self::TIMEZONE)->startOfDay();
         $flow = $this->flowBuilder->build($today, 'companies_id_buyer', $companyId);
         $byKey = collect([...$flow['stages'], ...$flow['exits']])->keyBy('key');
         $demandCategories = DemandRequest::where('companies_id_company', $companyId)
@@ -207,7 +209,7 @@ final class BuyerDashboardBuilder
      */
     private function mapOfferItem(RfqContract $rfq, Carbon $today, Carbon $soon, bool $canReply): array
     {
-        $due = $rfq->tenggat ? Carbon::parse($rfq->tenggat)->timezone('Asia/Jakarta') : null;
+        $due = $rfq->tenggat ? Carbon::parse($rfq->tenggat)->timezone(self::TIMEZONE) : null;
 
         return [
             'id' => 'rfq-'.$rfq->id_rfq_contract,
@@ -271,8 +273,8 @@ final class BuyerDashboardBuilder
      */
     private function mapShipmentRow(object $r, array $materials, Carbon $today): array
     {
-        $jadwal = $r->jadwal ? Carbon::parse($r->jadwal)->timezone('Asia/Jakarta') : null;
-        $tiba = $r->tiba ? Carbon::parse($r->tiba)->timezone('Asia/Jakarta') : null;
+        $jadwal = $r->jadwal ? Carbon::parse($r->jadwal)->timezone(self::TIMEZONE) : null;
+        $tiba = $r->tiba ? Carbon::parse($r->tiba)->timezone(self::TIMEZONE) : null;
         $stage = $this->shipmentStage($r->status, $tiba);
         [$from, $to] = array_pad(array_map('trim', explode('→', (string) $r->rute)), 2, null);
         $material = $materials[(int) $r->po] ?? null;

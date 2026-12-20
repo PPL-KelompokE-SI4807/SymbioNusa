@@ -26,3 +26,9 @@ Permintaan Mayhesa di sesi Codex untuk mengaudit empat area, refactor per batch,
 - Commit/PR: [Draft PR #54](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/pull/54), branch codex/symbionusa-code-smell dengan empat commit aplikasi.
 - Test: baseline checkout asal 113 lulus dan 1 gagal. Kegagalan fixture yang sama muncul setelah refactor sebelum perbaikan fixture. Status SHA akhir tersedia di pemeriksaan PR.
 - Code Quality Lab: baseline semiotomatis mode fast (struktur PHP dan riwayat), laporan refactor-before. Scan penuh sesudah refactor dijalankan terpisah. Artefak lokal berada di tools/code-quality-lab/output; folder laporan diabaikan Git.
+
+### Tindak lanjut audit
+
+- SonarQube menandai label, zona waktu dan alias query yang berulang, serta pilihan status bertingkat pada Dashboard. Tindak lanjut menggunakan konstanta dan match dengan nilai yang sama.
+- Sebelum tindak lanjut, CI pada 9b3bd3c lulus 450 tes dengan 2.677 asersi. Pengujian lokal pada skema MySQL baru juga lulus 450 tes. Pada skema pengujian lama, kolom review yang diperlukan belum tersedia.
+- Sesudah tindak lanjut Dashboard, tes DashboardTest dan DashboardMockedTest lulus 16 tes dengan 119 asersi.

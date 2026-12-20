@@ -14,6 +14,22 @@ use Illuminate\Support\Facades\DB;
  */
 final class AdminKacaTelemetryBuilder
 {
+    private const NEW_ORDERS_LABEL = 'Order baru';
+
+    private const COMPLETED_TONNAGE_LABEL = 'Tonase selesai';
+
+    private const TRANSACTION_VALUE_LABEL = 'Nilai transaksi';
+
+    private const MILLION_RUPIAH_UNIT = 'juta Rp';
+
+    private const DECISION_TIME_LABEL = 'Waktu keputusan';
+
+    private const WEST_JAVA = 'Jawa Barat';
+
+    private const CENTRAL_JAVA = 'Jawa Tengah';
+
+    private const EAST_JAVA = 'Jawa Timur';
+
     public function __construct(private readonly AdminKacaSupport $support) {}
 
     /**
@@ -25,16 +41,16 @@ final class AdminKacaTelemetryBuilder
 
         return [
             'Hari ini' => ['compare' => 'dibanding kemarin', 'metrics' => [
-                $m('Order baru', 6, 4, 'order', 0), $m('Tonase selesai', 4.8, 6.1, 'ton', 1),
-                $m('Nilai transaksi', 18.4, 15.2, 'juta Rp', 1), $m('Waktu keputusan', 31, 38, 'jam', 0, true),
+                $m(self::NEW_ORDERS_LABEL, 6, 4, 'order', 0), $m(self::COMPLETED_TONNAGE_LABEL, 4.8, 6.1, 'ton', 1),
+                $m(self::TRANSACTION_VALUE_LABEL, 18.4, 15.2, self::MILLION_RUPIAH_UNIT, 1), $m(self::DECISION_TIME_LABEL, 31, 38, 'jam', 0, true),
             ]],
             '7 hari' => ['compare' => 'dibanding 7 hari sebelumnya', 'metrics' => [
-                $m('Order baru', 34, 29, 'order', 0), $m('Tonase selesai', 38.6, 33.9, 'ton', 1),
-                $m('Nilai transaksi', 126.7, 131.4, 'juta Rp', 1), $m('Waktu keputusan', 34, 33, 'jam', 0, true),
+                $m(self::NEW_ORDERS_LABEL, 34, 29, 'order', 0), $m(self::COMPLETED_TONNAGE_LABEL, 38.6, 33.9, 'ton', 1),
+                $m(self::TRANSACTION_VALUE_LABEL, 126.7, 131.4, self::MILLION_RUPIAH_UNIT, 1), $m(self::DECISION_TIME_LABEL, 34, 33, 'jam', 0, true),
             ]],
             '30 hari' => ['compare' => 'dibanding 30 hari sebelumnya', 'metrics' => [
-                $m('Order baru', 118, 92, 'order', 0), $m('Tonase selesai', 128.4, 101.2, 'ton', 1),
-                $m('Nilai transaksi', 486.2, 412.9, 'juta Rp', 1), $m('Waktu keputusan', 36, 47, 'jam', 0, true),
+                $m(self::NEW_ORDERS_LABEL, 118, 92, 'order', 0), $m(self::COMPLETED_TONNAGE_LABEL, 128.4, 101.2, 'ton', 1),
+                $m(self::TRANSACTION_VALUE_LABEL, 486.2, 412.9, self::MILLION_RUPIAH_UNIT, 1), $m(self::DECISION_TIME_LABEL, 36, 47, 'jam', 0, true),
             ]],
         ];
     }
@@ -111,7 +127,11 @@ final class AdminKacaTelemetryBuilder
         return $day->map(function ($r) use ($materials) {
             $i = $r['i'];
             $mat = $materials[$i->purchase_orders_id_purchase_order] ?? null;
-            $state = $i->status === 'DIPROSES' ? 'run' : ($i->status === 'SELESAI' ? 'done' : 'plan');
+            $state = match ($i->status) {
+                'DIPROSES' => 'run',
+                'SELESAI' => 'done',
+                default => 'plan',
+            };
 
             return [
                 'time' => $r['at']->format('H.i'),
@@ -142,22 +162,22 @@ final class AdminKacaTelemetryBuilder
             $r('SRG', 'Serang', 'Banten', 0, 1, 2, 6.1, 1, 'patuh'),
             $r('TGR', 'Tangerang', 'Banten', 1, 1, 5, 14.8, 2, 'temuan', 'Label kemasan cacahan plastik tidak mencantumkan kode resin', 'CMP-0031'),
             $r('JKT', 'Jakarta Timur', 'DKI Jakarta', 2, 0, 6, 12.2, 2, 'patuh'),
-            $r('BKS', 'Bekasi', 'Jawa Barat', 3, 0, 7, 21.4, 2, 'patuh'),
-            $r('KRW', 'Karawang', 'Jawa Barat', 4, 0, 4, 15.9, 1, 'peringatan', 'Dua pengiriman tanpa manifes digital dalam 30 hari', 'CMP-0028'),
-            $r('BGR', 'Bogor', 'Jawa Barat', 2, 1, 3, 7.3, 1, 'patuh'),
-            $r('CMH', 'Cimahi', 'Jawa Barat', 3, 1, 4, 9.8, 1, 'patuh'),
-            $r('BDG', 'Bandung', 'Jawa Barat', 4, 1, 9, 33.8, 3, 'temuan', 'Kadar air ampas tahu di atas batas pada 2 inspeksi', 'CMP-0033'),
-            $r('MJL', 'Majalaya', 'Jawa Barat', 4, 2, 3, 8.4, 1, 'patuh'),
-            $r('TSM', 'Tasikmalaya', 'Jawa Barat', 5, 2, 0, 0, 0, 'sepi'),
-            $r('CRB', 'Cirebon', 'Jawa Barat', 6, 1, 1, 2.6, 0, 'patuh'),
-            $r('TGL', 'Tegal', 'Jawa Tengah', 7, 1, 0, 0, 0, 'sepi'),
-            $r('SMG', 'Semarang', 'Jawa Tengah', 8, 0, 4, 11.7, 1, 'patuh'),
-            $r('KDS', 'Kudus', 'Jawa Tengah', 9, 0, 2, 5.2, 0, 'patuh'),
-            $r('SKA', 'Surakarta', 'Jawa Tengah', 8, 1, 1, 1.9, 0, 'patuh'),
-            $r('GSK', 'Gresik', 'Jawa Timur', 10, 0, 0, 0, 0, 'sepi'),
-            $r('SBY', 'Surabaya', 'Jawa Timur', 11, 0, 3, 8.9, 1, 'patuh'),
-            $r('SDA', 'Sidoarjo', 'Jawa Timur', 11, 1, 2, 4.4, 0, 'temuan', 'Laporan mutu serbuk kayu belum diunggah lewat 7 hari', 'CMP-0035'),
-            $r('MLG', 'Malang', 'Jawa Timur', 10, 2, 1, 2.2, 0, 'patuh'),
+            $r('BKS', 'Bekasi', self::WEST_JAVA, 3, 0, 7, 21.4, 2, 'patuh'),
+            $r('KRW', 'Karawang', self::WEST_JAVA, 4, 0, 4, 15.9, 1, 'peringatan', 'Dua pengiriman tanpa manifes digital dalam 30 hari', 'CMP-0028'),
+            $r('BGR', 'Bogor', self::WEST_JAVA, 2, 1, 3, 7.3, 1, 'patuh'),
+            $r('CMH', 'Cimahi', self::WEST_JAVA, 3, 1, 4, 9.8, 1, 'patuh'),
+            $r('BDG', 'Bandung', self::WEST_JAVA, 4, 1, 9, 33.8, 3, 'temuan', 'Kadar air ampas tahu di atas batas pada 2 inspeksi', 'CMP-0033'),
+            $r('MJL', 'Majalaya', self::WEST_JAVA, 4, 2, 3, 8.4, 1, 'patuh'),
+            $r('TSM', 'Tasikmalaya', self::WEST_JAVA, 5, 2, 0, 0, 0, 'sepi'),
+            $r('CRB', 'Cirebon', self::WEST_JAVA, 6, 1, 1, 2.6, 0, 'patuh'),
+            $r('TGL', 'Tegal', self::CENTRAL_JAVA, 7, 1, 0, 0, 0, 'sepi'),
+            $r('SMG', 'Semarang', self::CENTRAL_JAVA, 8, 0, 4, 11.7, 1, 'patuh'),
+            $r('KDS', 'Kudus', self::CENTRAL_JAVA, 9, 0, 2, 5.2, 0, 'patuh'),
+            $r('SKA', 'Surakarta', self::CENTRAL_JAVA, 8, 1, 1, 1.9, 0, 'patuh'),
+            $r('GSK', 'Gresik', self::EAST_JAVA, 10, 0, 0, 0, 0, 'sepi'),
+            $r('SBY', 'Surabaya', self::EAST_JAVA, 11, 0, 3, 8.9, 1, 'patuh'),
+            $r('SDA', 'Sidoarjo', self::EAST_JAVA, 11, 1, 2, 4.4, 0, 'temuan', 'Laporan mutu serbuk kayu belum diunggah lewat 7 hari', 'CMP-0035'),
+            $r('MLG', 'Malang', self::EAST_JAVA, 10, 2, 1, 2.2, 0, 'patuh'),
         ];
     }
 
@@ -258,7 +278,11 @@ final class AdminKacaTelemetryBuilder
 
         return [
             'rows' => $rows->all(),
-            'note' => $rows->count() === 0 ? null : ($idle > 0 ? $idle.' dari '.$rows->count().' Inspector aktif tidak punya tugas berjalan.' : 'Semua Inspector aktif punya tugas berjalan.'),
+            'note' => match (true) {
+                $rows->isEmpty() => null,
+                $idle > 0 => $idle.' dari '.$rows->count().' Inspector aktif tidak punya tugas berjalan.',
+                default => 'Semua Inspector aktif punya tugas berjalan.',
+            },
         ];
     }
 
@@ -291,7 +315,7 @@ final class AdminKacaTelemetryBuilder
 
         return [
             ['label' => 'Terdaur ulang', 'value' => round($m['tonase'], 1), 'decimals' => 1, 'unit' => 'ton', 'note' => Format::number($m['orders_selesai']).' order selesai'],
-            ['label' => 'Penghematan', 'value' => round($hemat, 1), 'decimals' => 1, 'unit' => 'juta Rp', 'note' => 'Seller dan Buyer'],
+            ['label' => 'Penghematan', 'value' => round($hemat, 1), 'decimals' => 1, 'unit' => self::MILLION_RUPIAH_UNIT, 'note' => 'Seller dan Buyer'],
             ['label' => 'Emisi ditekan', 'value' => round($m['co2e_kg'] / 1000, 1), 'decimals' => 1, 'unit' => 'ton CO₂e', 'note' => 'setelah angkutan'],
             ['label' => 'Inspector aktif', 'value' => $m['inspector_aktif'], 'decimals' => 0, 'unit' => 'dari '.$m['inspector_total'], 'note' => max(0, $m['inspector_total'] - $m['inspector_aktif']).' tidak aktif'],
         ];

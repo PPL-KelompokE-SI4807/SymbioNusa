@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\Route;
  */
 final class AdminDashboardBuilder
 {
+    private const TIMEZONE = 'Asia/Jakarta';
+
     public function __construct(
         private readonly DashboardSupport $support,
         private readonly OrderFlowBuilder $flowBuilder,
@@ -222,7 +224,7 @@ final class AdminDashboardBuilder
      */
     private function running(): array
     {
-        $today = Carbon::now('Asia/Jakarta')->startOfDay();
+        $today = Carbon::now(self::TIMEZONE)->startOfDay();
         $inspections = Inspection::with(['purchaseOrder.seller', 'purchaseOrder.buyer', 'inspector'])
             ->whereIn('status', ['DITUGASKAN', 'DIPROSES']);
         $shipments = DB::table('shipments_manifests AS sm')
@@ -237,7 +239,7 @@ final class AdminDashboardBuilder
 
         $dates = (clone $inspections)->whereNotNull('jadwal')->pluck('jadwal')
             ->concat((clone $shipments)->whereNotNull('sm.jadwal')->pluck('sm.jadwal'))
-            ->map(fn ($j) => Carbon::parse($j)->timezone('Asia/Jakarta')->toDateString())
+            ->map(fn ($j) => Carbon::parse($j)->timezone(self::TIMEZONE)->toDateString())
             ->countBy();
 
         return [
@@ -257,7 +259,7 @@ final class AdminDashboardBuilder
         return (clone $inspections)->orderByRaw('jadwal IS NULL, jadwal')->limit(DashboardService::LIST_LIMIT)->get()
             ->map(function (Inspection $i) use ($materials, $today) {
                 $material = $materials[$i->purchase_orders_id_purchase_order] ?? null;
-                $jadwal = $i->jadwal ? Carbon::parse($i->jadwal)->timezone('Asia/Jakarta') : null;
+                $jadwal = $i->jadwal ? Carbon::parse($i->jadwal)->timezone(self::TIMEZONE) : null;
 
                 return [
                     'id' => 'inspeksi-'.$i->id_inspection,
@@ -286,7 +288,7 @@ final class AdminDashboardBuilder
         return (clone $shipments)->orderByRaw('sm.jadwal IS NULL, sm.jadwal')->limit(DashboardService::LIST_LIMIT)
             ->get(['sm.id_shipment_manifest', 'sm.jadwal', 'sm.rute', 'sm.armada', 'sm.berat_dikirim_kg', 'po.id_purchase_order', 'po.status AS po_status', 's.nama AS seller', 'b.nama AS buyer'])
             ->map(function ($sm) use ($today) {
-                $jadwal = $sm->jadwal ? Carbon::parse($sm->jadwal)->timezone('Asia/Jakarta') : null;
+                $jadwal = $sm->jadwal ? Carbon::parse($sm->jadwal)->timezone(self::TIMEZONE) : null;
 
                 return [
                     'id' => 'kirim-'.$sm->id_shipment_manifest,

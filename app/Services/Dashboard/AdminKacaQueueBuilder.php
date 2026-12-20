@@ -13,6 +13,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class AdminKacaQueueBuilder
 {
+    private const LISTING_TABLE = 'listings AS l';
+
+    private const CATEGORY_TABLE = 'categories AS c';
+
     public function __construct(private readonly AdminKacaSupport $support) {}
 
     /**
@@ -49,8 +53,8 @@ final class AdminKacaQueueBuilder
         $d = DB::table('disputes AS d')
             ->leftJoin('purchase_orders AS po', 'po.id_purchase_order', '=', 'd.purchase_orders_id_purchase_order')
             ->leftJoin('rfq_contracts AS r', 'r.id_rfq_contract', '=', 'po.rfq_contracts_id_rfq_contract')
-            ->leftJoin('listings AS l', 'l.id_listings', '=', 'r.listings_id_listings')
-            ->leftJoin('categories AS c', 'c.id_categories', '=', 'l.categories_id_categories')
+            ->leftJoin(self::LISTING_TABLE, 'l.id_listings', '=', 'r.listings_id_listings')
+            ->leftJoin(self::CATEGORY_TABLE, 'c.id_categories', '=', 'l.categories_id_categories')
             ->leftJoin('companies AS s', 's.id_company', '=', 'po.companies_id_seller')
             ->leftJoin('companies AS b', 'b.id_company', '=', 'po.companies_id_buyer')
             ->where('d.id_dispute', $id)
@@ -167,8 +171,8 @@ final class AdminKacaQueueBuilder
         $po = (int) $item['po'];
         $row = DB::table('purchase_orders AS po')
             ->leftJoin('rfq_contracts AS r', 'r.id_rfq_contract', '=', 'po.rfq_contracts_id_rfq_contract')
-            ->leftJoin('listings AS l', 'l.id_listings', '=', 'r.listings_id_listings')
-            ->leftJoin('categories AS c', 'c.id_categories', '=', 'l.categories_id_categories')
+            ->leftJoin(self::LISTING_TABLE, 'l.id_listings', '=', 'r.listings_id_listings')
+            ->leftJoin(self::CATEGORY_TABLE, 'c.id_categories', '=', 'l.categories_id_categories')
             ->where('po.id_purchase_order', $po)
             ->first(['po.volume_kg', 'po.harga_per_kg', 'c.nama AS kategori', 'l.lokasi']);
         $class = $this->support->classOf($row->kategori ?? null);
@@ -219,7 +223,7 @@ final class AdminKacaQueueBuilder
         $docs = DB::table('company_documents')->where('id_company', $id)->get(['jenis', 'status', 'berlaku_sampai', 'file_url']);
         $valid = $docs->where('status', 'VALID')->count();
         $co = DB::table('companies')->where('id_company', $id)->first(['tipe', 'nib']);
-        $class = $this->support->classOf(DB::table('listings AS l')->join('categories AS c', 'c.id_categories', '=', 'l.categories_id_categories')
+        $class = $this->support->classOf(DB::table(self::LISTING_TABLE)->join(self::CATEGORY_TABLE, 'c.id_categories', '=', 'l.categories_id_categories')
             ->where('l.companies_id_company', $id)->value('c.nama'));
 
         return [
@@ -251,7 +255,11 @@ final class AdminKacaQueueBuilder
                 'breakdownTitle' => 'Dokumen',
                 'breakdown' => $docs->map(fn ($d) => [
                     'label' => $d->jenis,
-                    'value' => $d->status === 'VALID' ? 'Valid'.($d->berlaku_sampai ? ' · '.Format::date($d->berlaku_sampai) : '') : ucfirst(strtolower($d->status)),
+                    'value' => match (true) {
+                        $d->status !== 'VALID' => ucfirst(strtolower($d->status)),
+                        (bool) $d->berlaku_sampai => 'Valid · '.Format::date($d->berlaku_sampai),
+                        default => 'Valid',
+                    },
                     'warn' => $d->status !== 'VALID',
                 ])->all(),
                 'file' => $docs->first()?->file_url ? basename($docs->first()->file_url) : null,
