@@ -53,23 +53,11 @@ class InspectorService
      */
     public function update(InspectorProfile $profile, array $data, ?UploadedFile $certificate, User $actor, ?string $ip = null): InspectorProfile
     {
-        return $this->withStoredFile($certificate, function (?string $path) use ($profile, $data, $actor, $ip) {
-            $before = $this->snapshot($profile);
-
-            $profile->fill([
-                'bidang_keahlian' => $this->normalizeIds($data['bidang_keahlian']),
-                'wilayah_tugas' => $data['wilayah_tugas'],
-                'no_sertifikat' => trim($data['no_sertifikat']),
-            ]);
-            if ($path !== null) {
-                $profile->sertifikat_url = $path;
-            }
-            $profile->save();
-
-            $this->audit('INSPECTOR_DIUBAH', $profile, $before, $this->snapshot($profile), $actor, $ip);
-
-            return $profile;
-        });
+        return $this->saveProfileChanges($profile, [
+            'bidang_keahlian' => $this->normalizeIds($data['bidang_keahlian']),
+            'wilayah_tugas' => $data['wilayah_tugas'],
+            'no_sertifikat' => trim($data['no_sertifikat']),
+        ], $certificate, $actor, $ip, 'INSPECTOR_DIUBAH');
     }
 
     /**
@@ -79,20 +67,28 @@ class InspectorService
      */
     public function renew(InspectorProfile $profile, array $data, ?UploadedFile $certificate, User $actor, ?string $ip = null): InspectorProfile
     {
-        return $this->withStoredFile($certificate, function (?string $path) use ($profile, $data, $actor, $ip) {
+        return $this->saveProfileChanges($profile, [
+            'berlaku_sampai' => $data['berlaku_sampai'],
+            'no_sertifikat' => trim($data['no_sertifikat']),
+            'status_aktif' => 1,
+        ], $certificate, $actor, $ip, 'INSPECTOR_DIPERPANJANG');
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function saveProfileChanges(InspectorProfile $profile, array $attributes, ?UploadedFile $certificate, User $actor, ?string $ip, string $action): InspectorProfile
+    {
+        return $this->withStoredFile($certificate, function (?string $path) use ($profile, $attributes, $actor, $ip, $action) {
             $before = $this->snapshot($profile);
 
-            $profile->fill([
-                'berlaku_sampai' => $data['berlaku_sampai'],
-                'no_sertifikat' => trim($data['no_sertifikat']),
-                'status_aktif' => 1,
-            ]);
+            $profile->fill($attributes);
             if ($path !== null) {
                 $profile->sertifikat_url = $path;
             }
             $profile->save();
 
-            $this->audit('INSPECTOR_DIPERPANJANG', $profile, $before, $this->snapshot($profile), $actor, $ip);
+            $this->audit($action, $profile, $before, $this->snapshot($profile), $actor, $ip);
 
             return $profile;
         });
