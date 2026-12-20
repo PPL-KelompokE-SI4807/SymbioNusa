@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
+use League\Flysystem\FilesystemException;
 use RuntimeException;
 use Throwable;
 
@@ -47,9 +47,21 @@ class PaymentService
             // Simpan berkas bukti transfer ke disk privat 'local' hanya setelah seluruh pemeriksaan status lolos
             $filename = Str::uuid().'-'.$file->hashName();
             $path = 'payments/'.$filename;
-            if (! $disk->putFileAs('payments', $file, $filename)) {
-                throw new InvalidArgumentException('Gagal menyimpan berkas bukti transfer.');
+
+            try {
+                $stored = $disk->putFileAs('payments', $file, $filename);
+            } catch (FilesystemException $exception) {
+                report($exception);
+                $stored = false;
             }
+
+            if (! $stored) {
+                throw ValidationException::withMessages([
+                    'bukti' => 'Bukti transfer gagal disimpan di server. Pilih ulang berkas dan coba lagi. Jika masih gagal, hubungi admin.',
+                ]);
+            }
+
+            $path = $stored;
 
             $rekeningAsal = trim(sprintf(
                 '%s %s a.n. %s',
@@ -76,8 +88,14 @@ class PaymentService
         try {
             return DB::transaction($create, attempts: 3);
         } catch (Throwable $exception) {
-            if ($path !== null && ! $disk->delete($path)) {
-                throw new RuntimeException('Gagal membersihkan bukti transfer setelah transaksi gagal.', previous: $exception);
+            if ($path !== null) {
+                try {
+                    if (! $disk->delete($path)) {
+                        report(new RuntimeException('Gagal membersihkan bukti transfer setelah transaksi gagal.', previous: $exception));
+                    }
+                } catch (Throwable $cleanupFailure) {
+                    report($cleanupFailure);
+                }
             }
 
             throw $exception;
