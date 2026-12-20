@@ -260,6 +260,7 @@ class Pbi02Test extends DuskTestCase
                 ->select('#tingkat_risiko', 'RENDAH')
                 ->click('#category-form button[type="submit"]')
                 ->waitForText("Kategori '{$name}' berhasil ditambahkan.")
+                ->visit(route('admin.categories.index', ['q' => $name]))
                 ->clickLink($name)
                 ->waitForText('Templat spesifikasi')
                 ->refresh()
