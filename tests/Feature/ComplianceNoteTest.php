@@ -366,4 +366,100 @@ class ComplianceNoteTest extends TestCase
         $this->actingAs($inspector)->get(route('compliance-notes.index'))->assertForbidden();
         $this->actingAs($inspector)->get(route('compliance-notes.show', $note))->assertForbidden();
     }
+
+    public function test_seller_dan_buyer_melihat_tautan_catatan_kepatuhan_di_profil_perusahaan_dan_membuka_daftar_sendiri(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $seller = User::factory()->seller()->create();
+        $buyer = User::factory()->buyer()->create();
+
+        $sellerNote = ComplianceNote::factory()->temuan()->createdBy($admin)->create([
+            'companies_id_company' => $seller->id_company,
+            'deskripsi' => 'Catatan kepatuhan khusus Seller dari profil',
+        ]);
+        $buyerNote = ComplianceNote::factory()->peringatan()->createdBy($admin)->create([
+            'companies_id_company' => $buyer->id_company,
+            'deskripsi' => 'Catatan kepatuhan khusus Buyer dari profil',
+        ]);
+
+        $targetHref = 'href="'.route('compliance-notes.index').'"';
+
+        // Seller membuka Profil Perusahaan, melihat tautan Catatan Kepatuhan tanpa ID perusahaan di URL, lalu membuka tujuannya
+        $this->actingAs($seller)
+            ->get(route('companies.edit'))
+            ->assertOk()
+            ->assertSee('Catatan Kepatuhan')
+            ->assertSee($targetHref, false);
+
+        $this->actingAs($seller)
+            ->get(route('compliance-notes.index'))
+            ->assertOk()
+            ->assertSee($sellerNote->deskripsi)
+            ->assertDontSee($buyerNote->deskripsi);
+
+        // Buyer membuka Profil Perusahaan, melihat tautan Catatan Kepatuhan, lalu membuka tujuannya
+        $this->actingAs($buyer)
+            ->get(route('companies.edit'))
+            ->assertOk()
+            ->assertSee('Catatan Kepatuhan')
+            ->assertSee($targetHref, false);
+
+        $this->actingAs($buyer)
+            ->get(route('compliance-notes.index'))
+            ->assertOk()
+            ->assertSee($buyerNote->deskripsi)
+            ->assertDontSee($sellerNote->deskripsi);
+    }
+
+    public function test_tautan_catatan_kepatuhan_tidak_tampil_untuk_akun_tanpa_perusahaan_inspector_atau_admin(): void
+    {
+        $sellerWithoutCompany = User::factory()->seller()->create(['id_company' => null]);
+        $buyerWithoutCompany = User::factory()->buyer()->create(['id_company' => null]);
+        $inspector = User::factory()->inspector()->create();
+        $admin = User::factory()->admin()->create();
+
+        $targetUrl = route('compliance-notes.index');
+
+        foreach ([$sellerWithoutCompany, $buyerWithoutCompany, $inspector, $admin] as $account) {
+            $this->actingAs($account)
+                ->get(route('companies.edit'))
+                ->assertOk()
+                ->assertDontSee($targetUrl, false);
+        }
+
+        // Akses langsung tetap ditolak oleh controller/Policy
+        $this->actingAs($sellerWithoutCompany)->get(route('compliance-notes.index'))->assertForbidden();
+        $this->actingAs($buyerWithoutCompany)->get(route('compliance-notes.index'))->assertForbidden();
+    }
+
+    public function test_dialog_hapus_catatan_di_daftar_dan_detail_menggunakan_native_dialog_show_modal(): void
+    {
+        $creator = User::factory()->admin()->create();
+        $otherAdmin = User::factory()->admin()->create();
+        $note = ComplianceNote::factory()->temuan()->createdBy($creator)->create();
+
+        $this->actingAs($creator)
+            ->get(route('admin.compliance-notes.index'))
+            ->assertOk()
+            ->assertSee('<dialog', false)
+            ->assertSee('dialog.showModal()', false)
+            ->assertSee('Batal')
+            ->assertSee('Ya, hapus catatan');
+
+        $this->actingAs($creator)
+            ->get(route('admin.compliance-notes.show', $note))
+            ->assertOk()
+            ->assertSee('<dialog', false)
+            ->assertSee('dialog.showModal()', false)
+            ->assertSee(route('admin.compliance-notes.destroy', $note), false)
+            ->assertSee('Batal')
+            ->assertSee('Ya, hapus catatan');
+
+        // Admin lain tidak melihat tombol maupun dialog hapus pada halaman detail
+        $this->actingAs($otherAdmin)
+            ->get(route('admin.compliance-notes.show', $note))
+            ->assertOk()
+            ->assertDontSee('Hapus Catatan Keliru')
+            ->assertDontSee('<dialog', false);
+    }
 }

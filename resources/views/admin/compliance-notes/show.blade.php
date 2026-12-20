@@ -17,16 +17,27 @@
         <div
             class="space-y-6"
             x-data="{
-                confirmDelete: false,
-                openConfirm() {
-                    this.confirmDelete = true;
+                triggerEl: null,
+                openConfirm(triggerEl) {
+                    this.triggerEl = triggerEl || document.activeElement;
+                    const dialog = this.$refs.deleteDialog;
+                    if (dialog && !dialog.open) {
+                        dialog.showModal();
+                    }
                     this.$nextTick(() => this.$refs.cancelBtn?.focus());
                 },
                 closeConfirm() {
-                    this.confirmDelete = false;
+                    const dialog = this.$refs.deleteDialog;
+                    if (dialog && dialog.open) {
+                        dialog.close();
+                    }
+                },
+                handleDialogClose() {
+                    const trigger = this.triggerEl;
+                    this.triggerEl = null;
+                    this.$nextTick(() => trigger?.focus());
                 }
             }"
-            @keydown.escape.window="if (confirmDelete) closeConfirm()"
         >
             <x-ui.page-header
                 :title="'Catatan Kepatuhan #'.$note->id_compliance_note"
@@ -127,7 +138,7 @@
                                     variant="danger"
                                     class="w-full justify-center"
                                     dusk="note-delete-{{ $note->id_compliance_note }}"
-                                    @click="openConfirm()"
+                                    @click="openConfirm($el)"
                                 >
                                     Hapus catatan
                                 </x-ui.button>
@@ -138,18 +149,17 @@
             </div>
 
             @can('delete', $note)
-                <div
-                    x-show="confirmDelete"
-                    x-cloak
-                    role="dialog"
-                    aria-modal="true"
+                <dialog
+                    x-ref="deleteDialog"
                     aria-labelledby="confirm-delete-title"
-                    class="fixed inset-0 z-50 flex items-center justify-center p-4"
+                    aria-describedby="confirm-delete-desc"
+                    @close="handleDialogClose()"
+                    @click="if ($event.target === $el) closeConfirm()"
+                    class="glass-strong fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-md overflow-auto rounded-[24px] border border-line-strong p-0 text-ink shadow-xl backdrop:bg-ink/60"
                 >
-                    <div class="fixed inset-0 bg-[var(--scrim)]" @click="closeConfirm()" aria-hidden="true"></div>
-                    <div class="glass-strong relative z-10 w-full max-w-md rounded-[24px] border border-line-strong p-6 shadow-xl">
+                    <div class="p-6">
                         <h2 id="confirm-delete-title" class="card-title text-ink">Hapus catatan #{{ $note->id_compliance_note }}?</h2>
-                        <p class="mt-2 text-body-sm text-meta">
+                        <p id="confirm-delete-desc" class="mt-2 text-body-sm text-meta">
                             Tindakan ini akan menghapus catatan kepatuhan untuk {{ $note->company->nama ?? 'perusahaan ini' }} secara permanen.
                         </p>
                         <div class="mt-6 flex flex-wrap justify-end gap-2">
@@ -165,7 +175,7 @@
                             </form>
                         </div>
                     </div>
-                </div>
+                </dialog>
             @endcan
         </div>
     </x-app.kaca>

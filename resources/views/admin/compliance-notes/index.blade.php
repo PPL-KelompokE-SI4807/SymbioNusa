@@ -16,7 +16,6 @@
             class="space-y-6"
             x-data="{
                 deleteDialog: {
-                    open: false,
                     action: '',
                     noteId: '',
                     company: '',
@@ -24,21 +23,29 @@
                 },
                 openDeleteDialog(payload, triggerEl) {
                     this.deleteDialog = {
-                        open: true,
                         action: payload.action,
                         noteId: payload.noteId,
                         company: payload.company,
-                        triggerEl: triggerEl || null,
+                        triggerEl: triggerEl || document.activeElement,
                     };
+                    const dialog = this.$refs.deleteDialog;
+                    if (dialog && !dialog.open) {
+                        dialog.showModal();
+                    }
                     this.$nextTick(() => this.$refs.cancelDeleteBtn?.focus());
                 },
                 closeDeleteDialog() {
+                    const dialog = this.$refs.deleteDialog;
+                    if (dialog && dialog.open) {
+                        dialog.close();
+                    }
+                },
+                handleDialogClose() {
                     const trigger = this.deleteDialog.triggerEl;
-                    this.deleteDialog.open = false;
+                    this.deleteDialog.triggerEl = null;
                     this.$nextTick(() => trigger?.focus());
                 }
             }"
-            @keydown.escape.window="if (deleteDialog.open) closeDeleteDialog()"
         >
             <x-ui.page-header
                 title="Pengawasan DLH"
@@ -346,19 +353,18 @@
                 </div>
             </div>
 
-            {{-- Dialog konfirmasi hapus catatan bergaya Kaca --}}
-            <div
-                x-show="deleteDialog.open"
-                x-cloak
-                role="dialog"
-                aria-modal="true"
+            {{-- Dialog konfirmasi hapus catatan bergaya Kaca menggunakan native <dialog> + showModal() --}}
+            <dialog
+                x-ref="deleteDialog"
                 aria-labelledby="delete-note-dialog-title"
-                class="fixed inset-0 z-50 flex items-center justify-center p-4"
+                aria-describedby="delete-note-dialog-desc"
+                @close="handleDialogClose()"
+                @click="if ($event.target === $el) closeDeleteDialog()"
+                class="glass-strong fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-md overflow-auto rounded-[24px] border border-line-strong p-0 text-ink shadow-xl backdrop:bg-ink/60"
             >
-                <div class="fixed inset-0 bg-[var(--scrim)]" @click="closeDeleteDialog()" aria-hidden="true"></div>
-                <div class="glass-strong relative z-10 w-full max-w-md rounded-[24px] border border-line-strong p-6 shadow-xl">
+                <div class="p-6">
                     <h2 id="delete-note-dialog-title" class="card-title text-ink">Hapus catatan kepatuhan?</h2>
-                    <p class="mt-2 text-body-sm text-meta">
+                    <p id="delete-note-dialog-desc" class="mt-2 text-body-sm text-meta">
                         Catatan <span class="font-semibold text-ink" x-text="deleteDialog.noteId"></span> untuk
                         <span class="font-semibold text-ink" x-text="deleteDialog.company"></span> akan dihapus secara permanen.
                     </p>
@@ -375,7 +381,7 @@
                         </form>
                     </div>
                 </div>
-            </div>
+            </dialog>
         </div>
     </x-app.kaca>
 @endsection
