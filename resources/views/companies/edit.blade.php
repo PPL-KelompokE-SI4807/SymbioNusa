@@ -29,6 +29,12 @@
                     {{ StatusMap::label('companies.status_verifikasi', $status) }}
                 </x-ui.badge>
 
+                @if ($company && $user->id_company !== null && in_array($user->role, ['SELLER', 'BUYER'], true) && $user->can('viewAny', \App\Models\ComplianceNote::class))
+                    <x-ui.button variant="secondary" :href="route('compliance-notes.index')">
+                        Catatan Kepatuhan
+                    </x-ui.button>
+                @endif
+
                 @if ($company && $company->tipe === 'KEDUANYA')
                     <form method="POST" action="{{ route('companies.switch-role') }}">
                         @csrf

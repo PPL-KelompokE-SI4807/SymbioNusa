@@ -151,6 +151,16 @@ final class StatusMap
             'SEGERA_BERAKHIR' => ['Segera Berakhir', 'warning'],
             'NONAKTIF' => ['Nonaktif', 'neutral'],
         ],
+        'compliance_notes.status_tindak_lanjut' => [
+            'TEMUAN' => ['Temuan', 'danger'],
+            'PERINGATAN' => ['Peringatan', 'danger'],
+            'DITINDAKLANJUTI' => ['Ditindaklanjuti', 'info'],
+            'SELESAI' => ['Selesai', 'success'],
+        ],
+        'compliance_notes.jenis' => [
+            'TEMUAN' => ['Temuan', 'neutral'],
+            'PERINGATAN' => ['Peringatan', 'warning'],
+        ],
     ];
 
     public static function label(string $field, string|\BackedEnum|null $value): string
