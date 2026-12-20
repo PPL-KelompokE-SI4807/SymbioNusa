@@ -1,0 +1,28 @@
+# Log AI: 2026-12-21 | Refactor | Codex | Mayhesa
+
+- **PBI terkait:** PBI-01/SYM-5, PBI-02/SYM-6, PBI-03/SYM-7, SYM-28.
+- **Tujuan sesi:** Refactor empat area milik Mayhesa dengan mempertahankan perilaku aplikasi.
+- **Konteks yang diberikan ke agent:** AGENTS.md, panduan SymbioNusa, proposal, DDL, aplikasi, tes, dan Code Quality Lab lokal.
+
+## Prompt
+
+Permintaan Mayhesa di sesi Codex untuk mengaudit empat area, refactor per batch, uji, commit, push, dan buat draft PR ke staging.
+
+## Ringkasan hasil
+
+- Inspector: berbagi aturan nomor sertifikat, penyimpanan dan audit update/perpanjangan, serta memisahkan query daftar.
+- Kategori: membawa trait normalisasi lokal, memisahkan query dari respons, dan menghapus alias service tanpa referensi.
+- Dampak: memisahkan pencarian pengiriman dan validasi kapasitas hasil pencatatan.
+- Dashboard: membawa builder lokal per peran dan Admin Kaca, berbagi agregat invoice dan pemetaan kartu antrean.
+
+## Penilaian
+
+- Dipakai: ekstraksi untuk aturan dan operasi yang sama, dengan query, otorisasi dan key tampilan yang dipertahankan.
+- Ditolak: penggabungan query dengan semantik locking berbeda, serta perubahan signature publik kalkulator dan service Inspector.
+- Kesalahan AI yang ditemukan: filter grup gabungan tidak menemukan tes. Baseline diulang dengan filter nama suite. Fixture tes wilayah gagal pada basis data yang sudah berisi Inspector Bali dan disesuaikan ke Aceh dengan assertion yang sama.
+
+## Bukti
+
+- Commit/PR: branch codex/symbionusa-code-smell dengan empat commit aplikasi.
+- Test: baseline checkout asal 113 lulus dan 1 gagal. Kegagalan fixture yang sama muncul setelah refactor sebelum perbaikan fixture. Status SHA akhir tersedia di pemeriksaan PR.
+- Code Quality Lab: baseline semiotomatis mode fast (struktur PHP dan riwayat), laporan refactor-before. Scan penuh sesudah refactor dijalankan terpisah. Artefak lokal berada di tools/code-quality-lab/output; folder laporan diabaikan Git.
