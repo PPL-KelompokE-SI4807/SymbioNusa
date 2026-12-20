@@ -1,0 +1,299 @@
+<?php
+
+namespace App\Services\Dashboard;
+
+use App\Models\Inspection;
+use App\Support\Format;
+use App\Support\StatusMap;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Membangun metrik periodik, inspeksi per jam, peta wilayah, umur tagihan, aktivitas, beban Inspector, dan dampak.
+ */
+final class AdminKacaTelemetryBuilder
+{
+    public function __construct(private readonly AdminKacaSupport $support) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function periods(): array
+    {
+        $m = fn (string $label, float $v, float $prev, string $unit, int $d, bool $lowerBetter = false) => compact('label', 'unit', 'd') + ['value' => $v, 'prev' => $prev, 'lowerBetter' => $lowerBetter];
+
+        return [
+            'Hari ini' => ['compare' => 'dibanding kemarin', 'metrics' => [
+                $m('Order baru', 6, 4, 'order', 0), $m('Tonase selesai', 4.8, 6.1, 'ton', 1),
+                $m('Nilai transaksi', 18.4, 15.2, 'juta Rp', 1), $m('Waktu keputusan', 31, 38, 'jam', 0, true),
+            ]],
+            '7 hari' => ['compare' => 'dibanding 7 hari sebelumnya', 'metrics' => [
+                $m('Order baru', 34, 29, 'order', 0), $m('Tonase selesai', 38.6, 33.9, 'ton', 1),
+                $m('Nilai transaksi', 126.7, 131.4, 'juta Rp', 1), $m('Waktu keputusan', 34, 33, 'jam', 0, true),
+            ]],
+            '30 hari' => ['compare' => 'dibanding 30 hari sebelumnya', 'metrics' => [
+                $m('Order baru', 118, 92, 'order', 0), $m('Tonase selesai', 128.4, 101.2, 'ton', 1),
+                $m('Nilai transaksi', 486.2, 412.9, 'juta Rp', 1), $m('Waktu keputusan', 36, 47, 'jam', 0, true),
+            ]],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function hourly(Carbon $now): array
+    {
+        $rows = Inspection::with(['purchaseOrder.seller', 'inspector'])->whereNotNull('jadwal')->orderBy('jadwal')->get()
+            ->map(fn (Inspection $i) => ['i' => $i, 'at' => Carbon::parse($i->jadwal)->timezone('Asia/Jakarta')]);
+
+        $date = $rows->contains(fn ($r) => $r['at']->isSameDay($now))
+            ? $now->copy()->startOfDay()
+            : ($rows->filter(fn ($r) => $r['at']->lte($now))->last()['at'] ?? $now)->copy()->startOfDay();
+        $isToday = $date->isSameDay($now);
+        $day = $rows->filter(fn ($r) => $r['at']->isSameDay($date));
+
+        $series = $this->buildHourlySeries($day);
+        $totals = array_reduce($series, fn ($a, $r) => [
+            'done' => $a['done'] + $r['done'],
+            'wait' => $a['wait'] + $r['wait'],
+            'all' => $a['all'] + $r['done'] + $r['run'] + $r['wait'] + $r['plan'] + $r['fail'],
+        ], ['done' => 0, 'wait' => 0, 'all' => 0]);
+
+        return [
+            'title' => $isToday ? 'Inspeksi hari ini' : 'Inspeksi '.$this->support->dayMonth($date),
+            'isToday' => $isToday,
+            'rows' => array_values($series),
+            'next' => $this->buildHourlyNext($day),
+            'totals' => $totals,
+            'nowHour' => $isToday ? (int) $now->format('G') + (int) $now->format('i') / 60 : null,
+            'nowTime' => $now->format('H.i'),
+            'max' => max(4, (int) ceil(max(array_map(fn ($r) => $r['done'] + $r['run'] + $r['wait'] + $r['plan'] + $r['fail'], $series)) / 2) * 2),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array{i: Inspection, at: Carbon}>  $day
+     * @return array<int, array<string, int>>
+     */
+    private function buildHourlySeries(Collection $day): array
+    {
+        $series = collect(range(7, 16))
+            ->map(fn (int $h) => ['h' => $h, 'done' => 0, 'run' => 0, 'wait' => 0, 'plan' => 0, 'fail' => 0])
+            ->keyBy('h')
+            ->all();
+
+        foreach ($day as $r) {
+            $h = min(16, max(7, (int) $r['at']->format('G')));
+            $key = match ($r['i']->status) {
+                'SELESAI' => 'done', 'DIPROSES' => 'run', default => 'plan',
+            };
+            $series[$h][$key]++;
+        }
+
+        return $series;
+    }
+
+    /**
+     * @param  Collection<int, array{i: Inspection, at: Carbon}>  $day
+     * @return list<array<string, mixed>>
+     */
+    private function buildHourlyNext(Collection $day): array
+    {
+        $poIds = $day->pluck('i.purchase_orders_id_purchase_order')->all();
+        $materials = $poIds === [] ? collect() : DB::table('purchase_orders AS po')
+            ->leftJoin('rfq_contracts AS r', 'r.id_rfq_contract', '=', 'po.rfq_contracts_id_rfq_contract')
+            ->leftJoin('listings AS l', 'l.id_listings', '=', 'r.listings_id_listings')
+            ->leftJoin('categories AS c', 'c.id_categories', '=', 'l.categories_id_categories')
+            ->whereIn('po.id_purchase_order', $poIds)
+            ->get(['po.id_purchase_order AS id', 'c.nama AS kategori', 'l.lokasi'])->keyBy('id');
+
+        return $day->map(function ($r) use ($materials) {
+            $i = $r['i'];
+            $mat = $materials[$i->purchase_orders_id_purchase_order] ?? null;
+            $state = $i->status === 'DIPROSES' ? 'run' : ($i->status === 'SELESAI' ? 'done' : 'plan');
+
+            return [
+                'time' => $r['at']->format('H.i'),
+                'state' => $state,
+                'po' => 'PO-'.$i->purchase_orders_id_purchase_order,
+                'material' => $mat->kategori ?? 'Material',
+                'who' => $i->inspector->nama ?? 'Belum ada Inspector',
+                'place' => $mat->lokasi ?? '–',
+                'step' => match ($state) {
+                    'run' => 'Sedang berjalan', 'done' => 'Selesai', default => 'Terjadwal'
+                },
+                'photo' => $this->support->photo($this->support->classOf($mat->kategori ?? null)),
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function regions(): array
+    {
+        $r = fn (string $code, string $name, string $prov, int $c, int $row, int $orders, float $ton, int $insp, string $status, ?string $note = null, ?string $noteId = null) => [
+            'code' => $code, 'name' => $name, 'prov' => $prov, 'c' => $c, 'r' => $row, 'orders' => $orders, 'ton' => $ton,
+            'inspectors' => $insp, 'status' => $status, 'note' => $note, 'noteId' => $noteId,
+        ];
+
+        return [
+            $r('SRG', 'Serang', 'Banten', 0, 1, 2, 6.1, 1, 'patuh'),
+            $r('TGR', 'Tangerang', 'Banten', 1, 1, 5, 14.8, 2, 'temuan', 'Label kemasan cacahan plastik tidak mencantumkan kode resin', 'CMP-0031'),
+            $r('JKT', 'Jakarta Timur', 'DKI Jakarta', 2, 0, 6, 12.2, 2, 'patuh'),
+            $r('BKS', 'Bekasi', 'Jawa Barat', 3, 0, 7, 21.4, 2, 'patuh'),
+            $r('KRW', 'Karawang', 'Jawa Barat', 4, 0, 4, 15.9, 1, 'peringatan', 'Dua pengiriman tanpa manifes digital dalam 30 hari', 'CMP-0028'),
+            $r('BGR', 'Bogor', 'Jawa Barat', 2, 1, 3, 7.3, 1, 'patuh'),
+            $r('CMH', 'Cimahi', 'Jawa Barat', 3, 1, 4, 9.8, 1, 'patuh'),
+            $r('BDG', 'Bandung', 'Jawa Barat', 4, 1, 9, 33.8, 3, 'temuan', 'Kadar air ampas tahu di atas batas pada 2 inspeksi', 'CMP-0033'),
+            $r('MJL', 'Majalaya', 'Jawa Barat', 4, 2, 3, 8.4, 1, 'patuh'),
+            $r('TSM', 'Tasikmalaya', 'Jawa Barat', 5, 2, 0, 0, 0, 'sepi'),
+            $r('CRB', 'Cirebon', 'Jawa Barat', 6, 1, 1, 2.6, 0, 'patuh'),
+            $r('TGL', 'Tegal', 'Jawa Tengah', 7, 1, 0, 0, 0, 'sepi'),
+            $r('SMG', 'Semarang', 'Jawa Tengah', 8, 0, 4, 11.7, 1, 'patuh'),
+            $r('KDS', 'Kudus', 'Jawa Tengah', 9, 0, 2, 5.2, 0, 'patuh'),
+            $r('SKA', 'Surakarta', 'Jawa Tengah', 8, 1, 1, 1.9, 0, 'patuh'),
+            $r('GSK', 'Gresik', 'Jawa Timur', 10, 0, 0, 0, 0, 'sepi'),
+            $r('SBY', 'Surabaya', 'Jawa Timur', 11, 0, 3, 8.9, 1, 'patuh'),
+            $r('SDA', 'Sidoarjo', 'Jawa Timur', 11, 1, 2, 4.4, 0, 'temuan', 'Laporan mutu serbuk kayu belum diunggah lewat 7 hari', 'CMP-0035'),
+            $r('MLG', 'Malang', 'Jawa Timur', 10, 2, 1, 2.2, 0, 'patuh'),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function aging(Carbon $now): array
+    {
+        $today = $now->copy()->startOfDay();
+        $rows = DB::table('invoices AS i')
+            ->leftJoin('purchase_orders AS po', 'po.id_purchase_order', '=', 'i.purchase_orders_id_purchase_order')
+            ->leftJoin('companies AS b', 'b.id_company', '=', 'po.companies_id_buyer')
+            ->where('i.status', 'TERBIT')
+            ->get(['i.nomor', 'i.total', 'i.jatuh_tempo', 'b.nama AS buyer'])
+            ->map(fn ($r) => [
+                'id' => $r->nomor,
+                'buyer' => $r->buyer ?? '–',
+                'amount' => (float) $r->total,
+                'days' => $r->jatuh_tempo ? (int) Carbon::parse($r->jatuh_tempo)->startOfDay()->diffInDays($today, false) : 0,
+            ]);
+
+        $buckets = [
+            ['label' => 'Belum jatuh tempo', 'tone' => 'var(--c-done)', 'test' => fn ($d) => $d <= 0],
+            ['label' => 'Lewat 1–30 hari', 'tone' => 'var(--c-plan)', 'test' => fn ($d) => $d >= 1 && $d <= 30],
+            ['label' => 'Lewat 31–60 hari', 'tone' => 'var(--c-wait)', 'test' => fn ($d) => $d >= 31 && $d <= 60],
+            ['label' => 'Lewat 60 hari', 'tone' => 'var(--c-fail)', 'test' => fn ($d) => $d > 60],
+        ];
+
+        return [
+            'buckets' => array_map(fn ($b) => [
+                'label' => $b['label'],
+                'tone' => $b['tone'],
+                'count' => $rows->filter(fn ($r) => $b['test']($r['days']))->count(),
+                'amount' => (float) $rows->filter(fn ($r) => $b['test']($r['days']))->sum('amount'),
+            ], $buckets),
+            'oldest' => $rows->sortByDesc('days')->take(3)->values()->all(),
+            'count' => $rows->count(),
+            'total' => (float) $rows->sum('amount'),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function activity(): array
+    {
+        return DB::table('order_status_history AS h')
+            ->leftJoin('users AS u', 'u.id_user', '=', 'h.users_id_user')
+            ->whereNotNull('h.waktu')
+            ->orderByDesc('h.waktu')->limit(6)
+            ->get(['h.purchase_orders_id_purchase_order AS po', 'h.dari', 'h.ke', 'h.waktu', 'u.nama'])
+            ->map(function ($h) {
+                $who = $h->nama ?: 'Sistem';
+                $at = Carbon::parse($h->waktu)->timezone('Asia/Jakarta');
+                $tone = match (true) {
+                    in_array($h->ke, ['DITOLAK', 'GAGAL_INSPEKSI', 'SENGKETA'], true) => 'danger',
+                    in_array($h->ke, ['SELESAI', 'DIBAYAR', 'DITERIMA'], true) => 'primary',
+                    $h->ke === 'INSPEKSI' => 'info',
+                    default => 'meta',
+                };
+
+                return [
+                    'who' => $who,
+                    'what' => 'memindahkan PO-'.$h->po.' ke '.StatusMap::label('purchase_orders.status', $h->ke),
+                    'time' => $at->format('j M, H:i'),
+                    'tone' => $tone,
+                    'initials' => collect(preg_split('/\s+/', trim($who)))->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode(''),
+                ];
+            })->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function inspectorLoad(): array
+    {
+        $rows = DB::table('inspector_profiles AS ip')
+            ->join('users AS u', 'u.id_user', '=', 'ip.id_user')
+            ->where('ip.status_aktif', 1)
+            ->get(['u.id_user', 'u.nama', 'ip.wilayah_tugas'])
+            ->map(function ($r) {
+                $all = DB::table('inspections')->where('users_id_user', $r->id_user)
+                    ->selectRaw("COUNT(*) AS total, SUM(status = 'SELESAI') AS done, SUM(status IN ('DITUGASKAN','DIPROSES')) AS aktif")
+                    ->first();
+
+                return [
+                    'name' => $r->nama,
+                    'area' => $r->wilayah_tugas ?: '–',
+                    'done' => (int) ($all->done ?? 0),
+                    'cap' => max(1, (int) ($all->total ?? 0)),
+                    'aktif' => (int) ($all->aktif ?? 0),
+                    'total' => (int) ($all->total ?? 0),
+                    'initials' => collect(preg_split('/\s+/', trim($r->nama)))->reject(fn ($w) => str_ends_with($w, '.'))->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode(''),
+                ];
+            })->sortByDesc('total')->values();
+
+        $idle = $rows->where('aktif', 0)->count();
+
+        return [
+            'rows' => $rows->all(),
+            'note' => $rows->count() === 0 ? null : ($idle > 0 ? $idle.' dari '.$rows->count().' Inspector aktif tidak punya tugas berjalan.' : 'Semua Inspector aktif punya tugas berjalan.'),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $m
+     * @return array<string, mixed>
+     */
+    public function materials(array $m): array
+    {
+        return [
+            'total' => $m['total_ton'],
+            'rows' => collect($m['rows'])->map(fn (array $r) => [
+                'key' => $r['key'],
+                'name' => $r['nama'],
+                'ton' => $r['ton'],
+                'share' => $r['share'],
+                'color' => $r['color'] ?? 'lainnya',
+                'photo' => $r['photo'] ?? $this->support->photo(null),
+            ])->all(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $m
+     * @return list<array<string, mixed>>
+     */
+    public function impact(array $m): array
+    {
+        $hemat = ($m['hemat_seller'] + $m['hemat_buyer']) / 1_000_000;
+
+        return [
+            ['label' => 'Terdaur ulang', 'value' => round($m['tonase'], 1), 'decimals' => 1, 'unit' => 'ton', 'note' => Format::number($m['orders_selesai']).' order selesai'],
+            ['label' => 'Penghematan', 'value' => round($hemat, 1), 'decimals' => 1, 'unit' => 'juta Rp', 'note' => 'Seller dan Buyer'],
+            ['label' => 'Emisi ditekan', 'value' => round($m['co2e_kg'] / 1000, 1), 'decimals' => 1, 'unit' => 'ton CO₂e', 'note' => 'setelah angkutan'],
+            ['label' => 'Inspector aktif', 'value' => $m['inspector_aktif'], 'decimals' => 0, 'unit' => 'dari '.$m['inspector_total'], 'note' => max(0, $m['inspector_total'] - $m['inspector_aktif']).' tidak aktif'],
+        ];
+    }
+}
