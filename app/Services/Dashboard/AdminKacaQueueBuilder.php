@@ -73,7 +73,7 @@ final class AdminKacaQueueBuilder
             'key' => $item['id'],
             'kind' => 'sengketa',
             'group' => 'Sengketa & Klaim',
-            'title' => 'Sengketa #'.$id.' Â· PO-'.($d->purchase_orders_id_purchase_order ?? 'â€“'),
+            'title' => 'Sengketa #'.$id.' · PO-'.($d->purchase_orders_id_purchase_order ?? '–'),
             'meta' => $item['meta'],
             'age' => null,
             'risk' => 'Menunggu putusan',
@@ -100,7 +100,7 @@ final class AdminKacaQueueBuilder
         return [
             'amountLabel' => 'Nilai order terkait',
             'amount' => Format::rupiah($nilai),
-            'amountNote' => $d ? Format::kg($d->volume_kg).' Ã— '.Format::rupiah($d->harga_per_kg).'/kg' : '',
+            'amountNote' => $d ? Format::kg($d->volume_kg).' × '.Format::rupiah($d->harga_per_kg).'/kg' : '',
             'reasonsTitle' => 'Isi sengketa',
             'reasons' => array_values(array_filter([
                 $d && $d->deskripsi ? $d->deskripsi : 'Pelapor belum menulis uraian.',
@@ -109,9 +109,9 @@ final class AdminKacaQueueBuilder
             ])),
             'breakdownTitle' => 'Pihak dalam order',
             'breakdown' => [
-                ['label' => 'Seller', 'value' => $d->seller ?? 'â€“'],
-                ['label' => 'Buyer', 'value' => $d->buyer ?? 'â€“'],
-                ['label' => 'Pelapor', 'value' => $item['party'] ?? 'â€“'],
+                ['label' => 'Seller', 'value' => $d->seller ?? '–'],
+                ['label' => 'Buyer', 'value' => $d->buyer ?? '–'],
+                ['label' => 'Pelapor', 'value' => $item['party'] ?? '–'],
             ],
             'file' => $d && $d->bukti_url ? basename($d->bukti_url) : null,
         ];
@@ -138,10 +138,10 @@ final class AdminKacaQueueBuilder
             'kind' => 'sertifikat',
             'group' => 'Registri Inspector',
             'title' => 'Sertifikat '.$item['title'].' berakhir '.$left.' hari lagi',
-            'meta' => 'Inspector Â· '.($profile->wilayah_tugas ?? 'â€“').' Â· '.$tasks->count().' tugas aktif',
+            'meta' => 'Inspector · '.($profile->wilayah_tugas ?? '–').' · '.$tasks->count().' tugas aktif',
             'expiresInDays' => $left,
             'age' => $until ? $this->support->dayMonth($until) : null,
-            'risk' => $left <= 7 ? 'Segera Berakhir' : 'Berakhir â‰¤ 30 hari',
+            'risk' => $left <= 7 ? 'Segera Berakhir' : 'Berakhir ≤ 30 hari',
             'riskTone' => 'warning',
             'primary' => 'Perpanjang',
             'url' => $item['url'],
@@ -204,14 +204,14 @@ final class AdminKacaQueueBuilder
             'detail' => [
                 'amountLabel' => 'Nilai order',
                 'amount' => Format::rupiah((float) ($row->volume_kg ?? 0) * (float) ($row->harga_per_kg ?? 0)),
-                'amountNote' => $row ? Format::kg($row->volume_kg).' Ã— '.Format::rupiah($row->harga_per_kg).'/kg' : '',
+                'amountNote' => $row ? Format::kg($row->volume_kg).' × '.Format::rupiah($row->harga_per_kg).'/kg' : '',
                 'reasonsTitle' => 'Yang perlu dilakukan',
                 'reasons' => [
                     'Order sudah dikonfirmasi dan belum punya Inspector yang ditugaskan.',
                     $row && $row->lokasi ? 'Lokasi material: '.$row->lokasi : 'Lokasi material belum tercatat.',
                 ],
                 'breakdownTitle' => 'Beban Inspector aktif',
-                'breakdown' => $this->activeInspectors()->map(fn ($i) => ['label' => $i['nama'], 'value' => $i['aktif'].' tugas aktif Â· '.$i['wilayah']])->all(),
+                'breakdown' => $this->activeInspectors()->map(fn ($i) => ['label' => $i['nama'], 'value' => $i['aktif'].' tugas aktif · '.$i['wilayah']])->all(),
                 'file' => null,
             ],
         ];
@@ -236,7 +236,7 @@ final class AdminKacaQueueBuilder
             'kind' => 'verifikasi',
             'group' => 'Verifikasi Mitra',
             'title' => $item['title'].' mengajukan verifikasi',
-            'meta' => $item['meta'].' Â· '.$docs->count().' dokumen',
+            'meta' => $item['meta'].' · '.$docs->count().' dokumen',
             'age' => null,
             'risk' => 'Menunggu',
             'riskTone' => 'warning',
@@ -261,7 +261,7 @@ final class AdminKacaQueueBuilder
                     'label' => $d->jenis,
                     'value' => match (true) {
                         $d->status !== 'VALID' => ucfirst(strtolower($d->status)),
-                        (bool) $d->berlaku_sampai => 'Valid Â· '.Format::date($d->berlaku_sampai),
+                        (bool) $d->berlaku_sampai => 'Valid · '.Format::date($d->berlaku_sampai),
                         default => 'Valid',
                     },
                     'warn' => $d->status !== 'VALID',
@@ -282,7 +282,7 @@ final class AdminKacaQueueBuilder
             ->get(['u.id_user', 'u.nama', 'ip.wilayah_tugas'])
             ->map(fn ($r) => [
                 'nama' => (string) $r->nama,
-                'wilayah' => (string) ($r->wilayah_tugas ?: 'â€“'),
+                'wilayah' => (string) ($r->wilayah_tugas ?: '–'),
                 'aktif' => DB::table('inspections')->where('users_id_user', $r->id_user)->whereIn('status', ['DITUGASKAN', 'DIPROSES'])->count(),
             ]);
     }

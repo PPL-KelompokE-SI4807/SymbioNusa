@@ -63,8 +63,8 @@ final class DashboardSupport
         return array_map(fn (array $order) => [
             'id' => $key.'-'.$order['id'],
             'po' => $order['id'],
-            'title' => $order['code'].($order['kategori'] ? ' Â· '.$order['kategori'] : ''),
-            'meta' => $order[$party].' Â· '.Format::kg($order['kg']).' Â· '.Format::rupiahShort($order['nilai']),
+            'title' => $order['code'].($order['kategori'] ? ' · '.$order['kategori'] : ''),
+            'meta' => $order[$party].' · '.Format::kg($order['kg']).' · '.Format::rupiahShort($order['nilai']),
             'party' => $order[$party],
             'person' => false,
             'urgent' => false,
@@ -76,7 +76,7 @@ final class DashboardSupport
     }
 
     /**
-     * Token warna kategori (panduan dashboard Â§3.2) dari nama kategori.
+     * Token warna kategori (panduan dashboard §3.2) dari nama kategori.
      */
     public static function categoryColor(?string $name): ?string
     {
@@ -101,7 +101,7 @@ final class DashboardSupport
     }
 
     /**
-     * Posisi status order di alur normal 10 langkah (1â€“10); null untuk jalur keluar atau status tak dikenal.
+     * Posisi status order di alur normal 10 langkah (1–10); null untuk jalur keluar atau status tak dikenal.
      */
     public function flowStep(string|\BackedEnum|null $status): ?int
     {
@@ -149,7 +149,7 @@ final class DashboardSupport
     }
 
     /**
-     * Kategori, lokasi, dan foto material per PO (lewat RFQ â†’ listing â†’ kategori).
+     * Kategori, lokasi, dan foto material per PO (lewat RFQ → listing → kategori).
      *
      * @param  list<int>  $orderIds
      * @return array<int, array{nama: ?string, lokasi: ?string, photo: ?string}>

@@ -169,8 +169,8 @@ final class BuyerDashboardBuilder
         return [
             'id' => 'bayar-'.$inv->id_invoice,
             'po' => (int) $inv->purchase_orders_id_purchase_order,
-            'title' => $inv->nomor.' Â· '.Format::rupiahShort($inv->total),
-            'meta' => ($inv->purchaseOrder->seller->nama ?? 'â€“').' Â· PO-'.$inv->purchase_orders_id_purchase_order,
+            'title' => $inv->nomor.' · '.Format::rupiahShort($inv->total),
+            'meta' => ($inv->purchaseOrder->seller->nama ?? '–').' · PO-'.$inv->purchase_orders_id_purchase_order,
             'party' => $inv->purchaseOrder->seller->nama ?? 'Invoice',
             'person' => false,
             'urgent' => $due !== null && $due->lte($soon),
@@ -214,8 +214,8 @@ final class BuyerDashboardBuilder
         return [
             'id' => 'rfq-'.$rfq->id_rfq_contract,
             'po' => null,
-            'title' => 'RFQ-'.$rfq->id_rfq_contract.' Â· '.($rfq->listing->category->nama ?? $rfq->listing->judul ?? 'Listing'),
-            'meta' => ($rfq->listing->company->nama ?? 'â€“').($rfq->volume_kg_disepakati ? ' Â· '.Format::kg($rfq->volume_kg_disepakati) : '').($rfq->harga_disepakati ? ' Â· '.Format::rupiah($rfq->harga_disepakati).'/kg' : ''),
+            'title' => 'RFQ-'.$rfq->id_rfq_contract.' · '.($rfq->listing->category->nama ?? $rfq->listing->judul ?? 'Listing'),
+            'meta' => ($rfq->listing->company->nama ?? '–').($rfq->volume_kg_disepakati ? ' · '.Format::kg($rfq->volume_kg_disepakati) : '').($rfq->harga_disepakati ? ' · '.Format::rupiah($rfq->harga_disepakati).'/kg' : ''),
             'party' => $rfq->listing->company->nama ?? 'RFQ',
             'person' => false,
             'urgent' => $due !== null && $due->lte($soon),
@@ -276,14 +276,14 @@ final class BuyerDashboardBuilder
         $jadwal = $r->jadwal ? Carbon::parse($r->jadwal)->timezone(self::TIMEZONE) : null;
         $tiba = $r->tiba ? Carbon::parse($r->tiba)->timezone(self::TIMEZONE) : null;
         $stage = $this->shipmentStage($r->status, $tiba);
-        [$from, $to] = array_pad(array_map('trim', explode('â†’', (string) $r->rute)), 2, null);
+        [$from, $to] = array_pad(array_map('trim', explode('→', (string) $r->rute)), 2, null);
         $material = $materials[(int) $r->po] ?? null;
         $stamp = fn (?Carbon $t) => $t ? Format::date($t).', '.$t->format('H.i').' WIB' : null;
 
         return [
             'id' => (int) $r->id,
             'po' => (int) $r->po,
-            'title' => 'PO-'.$r->po.($material['nama'] ?? null ? ' Â· '.$material['nama'] : ''),
+            'title' => 'PO-'.$r->po.($material['nama'] ?? null ? ' · '.$material['nama'] : ''),
             'seller' => $r->seller,
             'from' => $from ?: ($material['lokasi'] ?? 'Lokasi Seller'),
             'to' => $to ?: 'Gudang Anda',

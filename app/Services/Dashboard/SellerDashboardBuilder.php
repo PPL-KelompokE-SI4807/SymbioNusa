@@ -169,8 +169,8 @@ final class SellerDashboardBuilder
         return [
             'id' => 'rfq-'.$rfq->id_rfq_contract,
             'po' => null,
-            'title' => 'RFQ-'.$rfq->id_rfq_contract.' Â· '.($rfq->listing->category->nama ?? $rfq->listing->judul ?? 'Listing'),
-            'meta' => ($rfq->company->nama ?? 'â€“').($rfq->volume_kg_disepakati ? ' Â· '.Format::kg($rfq->volume_kg_disepakati) : '').($due ? ' Â· tenggat '.$due->format('H.i').' WIB' : ''),
+            'title' => 'RFQ-'.$rfq->id_rfq_contract.' · '.($rfq->listing->category->nama ?? $rfq->listing->judul ?? 'Listing'),
+            'meta' => ($rfq->company->nama ?? '–').($rfq->volume_kg_disepakati ? ' · '.Format::kg($rfq->volume_kg_disepakati) : '').($due ? ' · tenggat '.$due->format('H.i').' WIB' : ''),
             'party' => $rfq->company->nama ?? 'RFQ',
             'person' => false,
             'urgent' => $due !== null && $due->lte($soon),
@@ -201,8 +201,8 @@ final class SellerDashboardBuilder
             'items' => (clone $proofs)->orderBy('id_payment')->limit(DashboardService::LIST_LIMIT)->get()->map(fn (Payment $pay) => [
                 'id' => 'bukti-'.$pay->id_payment,
                 'po' => $pay->invoice->purchase_orders_id_purchase_order ?? null,
-                'title' => ($pay->invoice->nomor ?? 'Invoice').' Â· '.Format::rupiahShort($pay->nominal),
-                'meta' => ($pay->invoice->purchaseOrder->buyer->nama ?? 'â€“').($pay->rekening_asal ? ' Â· dari '.$pay->rekening_asal : ''),
+                'title' => ($pay->invoice->nomor ?? 'Invoice').' · '.Format::rupiahShort($pay->nominal),
+                'meta' => ($pay->invoice->purchaseOrder->buyer->nama ?? '–').($pay->rekening_asal ? ' · dari '.$pay->rekening_asal : ''),
                 'party' => $pay->invoice->purchaseOrder->buyer->nama ?? 'Pembayaran',
                 'person' => false,
                 'urgent' => false,
