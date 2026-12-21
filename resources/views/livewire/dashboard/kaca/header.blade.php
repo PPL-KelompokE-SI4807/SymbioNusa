@@ -6,7 +6,7 @@
         <x-ui.icon name="chevron-right" class="size-4 opacity-60" />
         <span class="text-ink">Dashboard</span>
     </div>
-    <button type="button" @click="openPalette()" aria-haspopup="dialog"
+    <button type="button" @click="openPalette($event.currentTarget)" aria-haspopup="dialog"
             class="glass ml-auto flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-[14px]! px-3.5 text-left text-[14px] text-meta transition hover:border-line-strong lg:max-w-[420px]">
         <x-ui.icon name="search" class="size-[18px] shrink-0" />
         <span class="min-w-0 flex-1 truncate">Cari antrean atau ketik perintah</span>
@@ -38,13 +38,16 @@
         </p>
     </div>
     <div class="flex items-center gap-2">
-        <div class="glass kaca-seg flex h-11 items-center gap-1 rounded-[14px]! p-1" style="--r: 10px" x-kaca-seg role="group" aria-label="Periode ringkasan (contoh data)">
-            <span class="kaca-thumb" aria-hidden="true"></span>
-            @foreach (array_keys($kaca['periods']) as $p)
-                <button type="button" @click="setPeriod('{{ $p }}')" :aria-pressed="(period === '{{ $p }}').toString()"
-                        class="h-9 rounded-[10px] px-3 text-[14px] font-semibold">{{ $p }}</button>
-            @endforeach
-        </div>
+        <fieldset class="m-0 min-w-0 border-0 p-0 shrink-0">
+            <legend class="sr-only">Periode ringkasan (contoh data)</legend>
+            <div class="glass kaca-seg flex h-11 items-center gap-1 rounded-[14px]! p-1" style="--r: 10px" x-kaca-seg>
+                <span class="kaca-thumb" aria-hidden="true"></span>
+                @foreach (array_keys($kaca['periods']) as $p)
+                    <button type="button" @click="setPeriod('{{ $p }}')" :aria-pressed="(period === '{{ $p }}').toString()"
+                            class="h-9 rounded-[10px] px-3 text-[14px] font-semibold">{{ $p }}</button>
+                @endforeach
+            </div>
+        </fieldset>
         <button type="button" disabled aria-label="Unduh rekap" title="Unduh rekap belum tersedia"
                 class="glass flex h-11 cursor-not-allowed items-center gap-2 rounded-[14px]! px-4 text-[14px] font-bold opacity-60">
             <x-ui.icon name="download" class="size-4" />

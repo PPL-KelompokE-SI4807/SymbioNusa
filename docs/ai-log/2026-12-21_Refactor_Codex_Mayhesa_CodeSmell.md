@@ -47,3 +47,10 @@ Permintaan Mayhesa di sesi Codex untuk mengaudit empat area, refactor per batch,
 - SYM-7: Pencatatan memisahkan cek order, pemilihan faktor di bawah lock, dan kalkulasi serta upsert. Validasi aktivasi menjaga prioritas pesan yang sama.
 - SYM-28: Data wilayah demonstrasi dipisah dari query telemetry. Join kategori pada antrean dan agregat order Buyer/Seller yang semantik perhitungannya sama dipakai bersama.
 - Verifikasi: 81 tes terarah dan 16 tes Dashboard ulang lulus.
+
+### Aksesibilitas Blade
+
+- Atas persetujuan Mayhesa, perbaiki semantik status pratinjau dampak, grup kontrol, dialog, judul dinamis, dan target keyboard Dashboard.
+- Uji browser pada 360, 1024, dan 1440 px mencakup membuka dialog antrean/laci dari keyboard, fokus awal, Tab, Escape, pengembalian fokus, serta buka/tutup palet.
+- Visual QA menemukan label yang rusak akibat decoding di refactor Dashboard sebelumnya. Empat berkas dipulihkan ke konten UTF-8, termasuk delimiter rute.
+- PHPUnit terarah lulus 20 tes. Scan awal pada perubahan Blade menghilangkan 17 penanda aksesibilitas. Pemeriksaan SHA final dijalankan terpisah.

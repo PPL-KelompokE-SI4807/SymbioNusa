@@ -16,13 +16,16 @@
 <section class="glass flex h-full flex-col p-4 sm:p-5" aria-labelledby="hourly-title" x-data="{ view: 'bar', hover: null }">
     <div class="flex items-start justify-between gap-3">
         <h2 id="hourly-title" class="card-title">{{ $h['title'] }}</h2>
-        <div class="kaca-seg flex shrink-0 rounded-[11px] border border-line-strong p-0.5" style="--r: 9px" x-kaca-seg role="group" aria-label="Bentuk grafik">
-            <span class="kaca-thumb" aria-hidden="true"></span>
-            @foreach (['bar' => 'Batang', 'dot' => 'Titik'] as $k => $l)
-                <button type="button" @click="view = '{{ $k }}'" :aria-pressed="(view === '{{ $k }}').toString()"
-                        class="h-9 rounded-[9px] px-2.5 text-[13px] font-bold">{{ $l }}</button>
-            @endforeach
-        </div>
+        <fieldset class="m-0 min-w-0 border-0 p-0 shrink-0">
+            <legend class="sr-only">Bentuk grafik</legend>
+            <div class="kaca-seg flex shrink-0 rounded-[11px] border border-line-strong p-0.5" style="--r: 9px" x-kaca-seg>
+                <span class="kaca-thumb" aria-hidden="true"></span>
+                @foreach (['bar' => 'Batang', 'dot' => 'Titik'] as $k => $l)
+                    <button type="button" @click="view = '{{ $k }}'" :aria-pressed="(view === '{{ $k }}').toString()"
+                            class="h-9 rounded-[9px] px-2.5 text-[13px] font-bold">{{ $l }}</button>
+                @endforeach
+            </div>
+        </fieldset>
     </div>
     <p class="mt-1 text-[14px] text-meta">
         @if ($h['totals']['all'] > 0)

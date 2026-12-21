@@ -30,10 +30,10 @@
 
     <div class="mt-4 grid flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div class="-mx-1 overflow-x-auto px-1 pb-1">
-            <div class="grid min-w-[560px] gap-2" style="grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(3, auto)" role="listbox" aria-label="Wilayah pengawasan">
+            <div class="grid min-w-[560px] gap-2" style="grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(3, auto)">
                 @foreach ($regions as $r)
                     @php([$label, $fill, $ink] = $status[$r['status']])
-                    <button type="button" role="option" :aria-selected="(sel === '{{ $r['code'] }}').toString()" @click="sel = '{{ $r['code'] }}'"
+                    <button type="button" :aria-pressed="(sel === '{{ $r['code'] }}').toString()" @click="sel = '{{ $r['code'] }}'"
                             :class="sel === '{{ $r['code'] }}' ? 'z-10 ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-transparent' : 'hover:-translate-y-0.5'"
                             class="kaca-tile relative flex aspect-square flex-col items-center justify-center rounded-[14px] text-center outline-offset-2 transition-transform"
                             style="--d: {{ ($r['c'] + $r['r'] * 2) * 22 }}ms; grid-column: {{ $r['c'] + 1 }}; grid-row: {{ $r['r'] + 1 }}; background: {{ $r['status'] === 'sepi' ? 'var(--field)' : $fill }}; color: {{ $ink }}; box-shadow: {{ $r['status'] === 'sepi' ? 'inset 0 0 0 1.5px var(--line-strong)' : '0 8px 16px -10px '.$fill }}">

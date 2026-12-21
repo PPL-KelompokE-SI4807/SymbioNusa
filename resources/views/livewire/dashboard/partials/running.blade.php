@@ -13,26 +13,29 @@
     @else
         {{-- Jadwal 7 hari: tinggi batang = jumlah inspeksi/pengiriman terjadwal per hari (WIB). Klik hari menyorot barisnya. --}}
         @php($weekMax = max(1, collect($running['week'])->max('count')))
-        <div class="mt-4" role="group" aria-label="Jadwal 7 hari">
-            <p class="text-label-sm font-semibold text-on-surface-muted">Jadwal 7 hari · {{ $running['week'][0]['label'] }} s.d. {{ $running['week'][6]['label'] }}</p>
-            <div class="mt-2 grid grid-cols-7 gap-1.5">
-                @foreach ($running['week'] as $d)
-                    <button type="button" @click="pickDay('{{ $d['date'] }}')" :aria-pressed="(day === '{{ $d['date'] }}').toString()"
-                            @disabled($d['count'] === 0)
-                            class="week-day {{ $focusRing }}">
-                        <span class="week-bar-track" aria-hidden="true">
-                            @if ($d['count'] > 0)
-                                <span class="week-bar" style="height: {{ round(100 * $d['count'] / $weekMax) }}%"></span>
-                            @endif
-                        </span>
-                        <span class="text-label-md font-extrabold tabular-nums">{{ $d['count'] > 0 ? Format::number($d['count']) : '–' }}</span>
-                        <span @class(['text-label-sm text-on-surface-muted', 'font-bold text-on-surface!' => $loop->first])>{{ $d['dow'] }}</span>
-                        <span class="text-label-sm text-on-surface-muted tabular-nums">{{ $d['day'] }}</span>
-                        <span class="sr-only">— {{ Format::number($d['count']) }} proses terjadwal pada {{ $d['label'] }}</span>
-                    </button>
-                @endforeach
+        <fieldset class="m-0 min-w-0 border-0 p-0">
+            <legend class="sr-only">Jadwal 7 hari</legend>
+            <div class="mt-4">
+                <p class="text-label-sm font-semibold text-on-surface-muted">Jadwal 7 hari · {{ $running['week'][0]['label'] }} s.d. {{ $running['week'][6]['label'] }}</p>
+                <div class="mt-2 grid grid-cols-7 gap-1.5">
+                    @foreach ($running['week'] as $d)
+                        <button type="button" @click="pickDay('{{ $d['date'] }}')" :aria-pressed="(day === '{{ $d['date'] }}').toString()"
+                                @disabled($d['count'] === 0)
+                                class="week-day {{ $focusRing }}">
+                            <span class="week-bar-track" aria-hidden="true">
+                                @if ($d['count'] > 0)
+                                    <span class="week-bar" style="height: {{ round(100 * $d['count'] / $weekMax) }}%"></span>
+                                @endif
+                            </span>
+                            <span class="text-label-md font-extrabold tabular-nums">{{ $d['count'] > 0 ? Format::number($d['count']) : '–' }}</span>
+                            <span @class(['text-label-sm text-on-surface-muted', 'font-bold text-on-surface!' => $loop->first])>{{ $d['dow'] }}</span>
+                            <span class="text-label-sm text-on-surface-muted tabular-nums">{{ $d['day'] }}</span>
+                            <span class="sr-only">— {{ Format::number($d['count']) }} proses terjadwal pada {{ $d['label'] }}</span>
+                        </button>
+                    @endforeach
+                </div>
             </div>
-        </div>
+        </fieldset>
 
         <ul x-ref="list" class="mt-4">
             @foreach ($running['items'] as $idx => $item)

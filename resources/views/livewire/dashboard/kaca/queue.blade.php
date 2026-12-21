@@ -14,28 +14,30 @@
             Perlu keputusan Anda
             <span class="grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[13px] font-black text-accent-ink">{{ count($kaca['queue']) }}</span>
         </h2>
-        <button type="button" @click="fullOpen = true" class="flex h-10 items-center gap-1.5 rounded-[11px] border border-line-strong px-3 text-[13px] font-bold hover:bg-primary-soft">
+        <button type="button" @click="openFullQueue($event.currentTarget)" class="flex h-10 items-center gap-1.5 rounded-[11px] border border-line-strong px-3 text-[13px] font-bold hover:bg-primary-soft">
             Semua antrean <x-ui.icon name="arrow-right" class="size-4" />
         </button>
     </div>
 
-    <div class="kaca-seg mb-3 flex flex-wrap gap-1" style="--r: 11px" x-kaca-seg role="group" aria-label="Saring antrean">
-        <span class="kaca-thumb" aria-hidden="true"></span>
-        @foreach ($filters as $key => [$label, $test])
-            <button type="button" @click="setFilter('{{ $key }}')" :aria-pressed="(filter === '{{ $key }}').toString()"
-                    class="flex h-10 shrink-0 items-center gap-1.5 rounded-[11px] px-3 text-[13px] font-bold">
-                {{ $label }}
-                <span class="kaca-count rounded-[6px] bg-primary-soft px-1.5 text-[12px] text-meta tabular-nums">{{ count(array_filter($kaca['queue'], $test)) }}</span>
-            </button>
-        @endforeach
-    </div>
+    <fieldset class="m-0 min-w-0 border-0 p-0">
+        <legend class="sr-only">Saring antrean</legend>
+        <div class="kaca-seg mb-3 flex flex-wrap gap-1" style="--r: 11px" x-kaca-seg>
+            <span class="kaca-thumb" aria-hidden="true"></span>
+            @foreach ($filters as $key => [$label, $test])
+                <button type="button" @click="setFilter('{{ $key }}')" :aria-pressed="(filter === '{{ $key }}').toString()"
+                        class="flex h-10 shrink-0 items-center gap-1.5 rounded-[11px] px-3 text-[13px] font-bold">
+                    {{ $label }}
+                    <span class="kaca-count rounded-[6px] bg-primary-soft px-1.5 text-[12px] text-meta tabular-nums">{{ count(array_filter($kaca['queue'], $test)) }}</span>
+                </button>
+            @endforeach
+        </div>
+    </fieldset>
 
     <ul class="relative flex-1 space-y-2" x-ref="queueList" aria-label="Antrean keputusan, urut dari risiko tertinggi">
         @foreach ($kaca['queue'] as $i => $item)
             @php($ratio = isset($item['expiresInDays']) ? 1 - $item['expiresInDays'] / 30 : null)
             <li x-show="matches('{{ $item['kind'] }}')" data-kind="{{ $item['kind'] }}">
-                <div tabindex="0" @focus="focusKey = '{{ $item['key'] }}'" @mouseenter="focusKey = '{{ $item['key'] }}'" @keydown.enter.self.prevent="review({{ $i }})" @keydown.space.self.prevent="review({{ $i }})"
-                     aria-label="{{ $item['group'] }}: {{ $item['title'] }}. {{ $item['risk'] }}. Enter atau spasi untuk meninjau."
+                <div @focusin="focusKey = '{{ $item['key'] }}'" @mouseenter="focusKey = '{{ $item['key'] }}'"
                      :class="focusKey === '{{ $item['key'] }}' ? 'border-accent bg-[var(--panel-strong)] shadow-[0_0_0_3px_var(--accent-soft)]' : 'border-line bg-field hover:border-line-strong'"
                      class="glass-row relative grid grid-cols-[44px_minmax(0,1fr)] gap-x-3 gap-y-2.5 rounded-[16px] border p-3 outline-none transition-[border-color,background-color,box-shadow] duration-200 sm:grid-cols-[48px_minmax(0,1fr)_auto]">
                     <img src="{{ $item['photo'] }}" alt="" class="size-11 rounded-[12px] object-cover sm:row-span-2 sm:size-12" loading="lazy">
@@ -72,7 +74,7 @@
                             @endif
                         </span>
                         <span class="flex w-full items-center gap-1.5 sm:w-auto">
-                            <button type="button" tabindex="-1" @click="review({{ $i }})" class="h-11 flex-1 rounded-[11px] border border-line-strong px-3 text-[13px] font-bold text-ink hover:bg-primary-soft sm:h-9 sm:flex-none sm:border-transparent">Tinjau</button>
+                            <button type="button" aria-label="Tinjau {{ $item['group'] }}: {{ $item['title'] }}. {{ $item['risk'] }}" @click="review({{ $i }}, $event.currentTarget)" class="h-11 flex-1 rounded-[11px] border border-line-strong px-3 text-[13px] font-bold text-ink hover:bg-primary-soft sm:h-9 sm:flex-none sm:border-transparent">Tinjau</button>
                             @if ($item['url'])
                                 <a href="{{ $item['url'] }}" class="flex h-11 flex-1 items-center justify-center gap-2 rounded-[11px] bg-primary px-3.5 text-[13px] font-bold text-primary-ink shadow-[0_6px_14px_-8px_rgba(30,42,8,.8)] sm:h-9 sm:flex-none">{{ $item['primary'] }}</a>
                             @else
