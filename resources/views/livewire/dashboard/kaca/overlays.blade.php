@@ -4,10 +4,10 @@
 {{-- ================= Laci keputusan ================= --}}
 <div x-show="drawerOpen" x-cloak class="fixed inset-0 z-40" role="presentation">
     <div class="absolute inset-0" style="background: var(--scrim)" @click="closeDrawer()" x-show="drawerOpen" x-transition.opacity.duration.200ms></div>
-    <aside role="dialog" aria-modal="true" aria-labelledby="drawer-title" x-trap.noscroll="drawerOpen"
+    <dialog open aria-modal="true" aria-labelledby="drawer-title" x-trap.inert.noscroll.noreturn="drawerOpen" x-effect="drawerOpen && $nextTick(() => $refs.drawerClose?.focus())"
            x-show="drawerOpen" x-transition:enter="kaca-spring" x-transition:enter-start="opacity-0 translate-x-[108%] sm:translate-x-[108%] max-sm:translate-y-full max-sm:translate-x-0" x-transition:enter-end="opacity-100 translate-x-0 translate-y-0"
            x-transition:leave="transition duration-200 ease-in" x-transition:leave-start="opacity-100 translate-x-0 translate-y-0" x-transition:leave-end="opacity-0 translate-x-[108%] max-sm:translate-y-full max-sm:translate-x-0"
-           class="glass-strong absolute inset-x-0 top-[7vh] bottom-0 flex flex-col overflow-hidden rounded-t-[26px] text-ink sm:top-2 sm:right-2 sm:bottom-2 sm:left-auto sm:w-[min(460px,calc(100vw-16px))] sm:rounded-[24px]">
+           class="glass-strong absolute m-0 max-h-none max-w-none p-0 inset-x-0 top-[7vh] bottom-0 flex flex-col overflow-hidden rounded-t-[26px] text-ink sm:top-2 sm:right-2 sm:bottom-2 sm:left-auto sm:w-[min(460px,calc(100vw-16px))] sm:rounded-[24px]">
         <template x-if="item">
             <div class="flex min-h-0 flex-1 flex-col">
                 <div class="relative h-28 shrink-0 overflow-hidden">
@@ -19,7 +19,7 @@
                             <span class="px-1 text-[13px] font-bold tabular-nums" x-text="(index + 1) + ' dari ' + queue.length"></span>
                             <button type="button" @click="nav(1)" :disabled="index >= queue.length - 1" class="grid size-9 place-items-center rounded-[9px] hover:bg-white/10 disabled:opacity-35" aria-label="Keputusan berikutnya (J)"><x-ui.icon name="chevron-right" class="size-4" /></button>
                         </div>
-                        <button type="button" @click="closeDrawer()" class="grid size-11 place-items-center rounded-full bg-[#fef9c3]/90 text-[#1e2a08]" aria-label="Tutup panel"><x-ui.icon name="x" class="size-4" /></button>
+                        <button type="button" x-ref="drawerClose" @click="closeDrawer()" class="grid size-11 place-items-center rounded-full bg-[#fef9c3]/90 text-[#1e2a08]" aria-label="Tutup panel"><x-ui.icon name="x" class="size-4" /></button>
                     </div>
                     <p class="absolute bottom-3 left-4 flex items-center gap-2 text-[13px] font-semibold text-[#fef9c3]">
                         <span class="mono rounded-[6px] bg-black/30 px-1.5 py-px" x-text="item.id"></span><span x-text="item.group"></span>
@@ -27,7 +27,7 @@
                 </div>
 
                 <div class="relative flex-1 overflow-x-hidden overflow-y-auto px-5 pt-4 pb-5">
-                    <h2 id="drawer-title" class="text-[21px] leading-tight font-black tracking-tight text-balance" x-text="item.title"></h2>
+                    <h2 id="drawer-title" class="text-[21px] leading-tight font-black tracking-tight text-balance" x-text="item.title">Rincian keputusan</h2>
                     <p class="mt-1 text-[14px] text-meta" x-text="item.meta"></p>
 
                     <div class="mt-4 rounded-[16px] border border-line bg-field p-4">
@@ -37,7 +37,7 @@
                     </div>
 
                     <div class="mt-4">
-                        <h3 class="text-[15px] font-extrabold" x-text="item.detail.reasonsTitle"></h3>
+                        <h3 class="text-[15px] font-extrabold" x-text="item.detail.reasonsTitle">Alasan keputusan</h3>
                         <ul class="mt-2 space-y-2">
                             <template x-for="r in item.detail.reasons" :key="r">
                                 <li class="flex gap-2.5 text-[14px] leading-snug">
@@ -49,7 +49,7 @@
                     </div>
 
                     <div class="mt-5" x-show="item.detail.breakdown.length > 0">
-                        <h3 class="text-[15px] font-extrabold" x-text="item.detail.breakdownTitle"></h3>
+                        <h3 class="text-[15px] font-extrabold" x-text="item.detail.breakdownTitle">Rincian</h3>
                         <ul class="mt-2 divide-y divide-line">
                             <template x-for="b in item.detail.breakdown" :key="b.label + b.value">
                                 <li class="flex items-center justify-between gap-3 py-2.5 text-[14px]">
@@ -84,23 +84,23 @@
                 </div>
             </div>
         </template>
-    </aside>
+    </dialog>
 </div>
 
 {{-- ================= Semua antrean ================= --}}
 <div x-show="fullOpen" x-cloak class="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6">
-    <div class="absolute inset-0" style="background: var(--scrim)" @click="fullOpen = false"></div>
-    <div role="dialog" aria-modal="true" aria-labelledby="fullq-title" x-trap.noscroll="fullOpen" x-show="fullOpen" x-transition:enter="kaca-spring" x-transition:enter-start="opacity-0 translate-y-10 scale-[.98]" x-transition:enter-end="opacity-100 translate-y-0 scale-100" x-transition:leave="transition duration-200 ease-in" x-transition:leave-end="opacity-0 translate-y-8"
-         class="glass-strong relative flex max-h-[88vh] w-full max-w-[760px] flex-col overflow-hidden rounded-t-[26px] text-ink sm:rounded-[26px]">
+    <div class="absolute inset-0" style="background: var(--scrim)" @click="closeFullQueue()"></div>
+    <dialog open aria-modal="true" aria-labelledby="fullq-title" x-trap.inert.noscroll.noreturn="fullOpen" x-effect="fullOpen && $nextTick(() => $refs.fullQueueClose?.focus())" x-show="fullOpen" x-transition:enter="kaca-spring" x-transition:enter-start="opacity-0 translate-y-10 scale-[.98]" x-transition:enter-end="opacity-100 translate-y-0 scale-100" x-transition:leave="transition duration-200 ease-in" x-transition:leave-end="opacity-0 translate-y-8"
+         class="glass-strong relative inset-auto m-0 p-0 flex max-h-[88vh] w-full max-w-[760px] flex-col overflow-hidden rounded-t-[26px] text-ink sm:rounded-[26px]">
         <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
             <h2 id="fullq-title" class="text-[20px] font-black tracking-tight">Antrean keputusan · <span x-text="queue.length"></span></h2>
-            <button type="button" @click="fullOpen = false" class="grid size-11 place-items-center rounded-full hover:bg-primary-soft" aria-label="Tutup"><x-ui.icon name="x" class="size-5" /></button>
+            <button type="button" x-ref="fullQueueClose" @click="closeFullQueue()" class="grid size-11 place-items-center rounded-full hover:bg-primary-soft" aria-label="Tutup"><x-ui.icon name="x" class="size-5" /></button>
         </div>
         <div class="flex-1 overflow-y-auto px-5 pt-3 pb-5">
             <ul class="divide-y divide-line">
                 <template x-for="(i, n) in queue" :key="i.key">
                     <li>
-                        <button type="button" @click="fullOpen = false; review(n)" class="grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left">
+                        <button type="button" @click="review(n)" class="grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left">
                             <img :src="i.photo" alt="" class="size-10 rounded-[10px] object-cover">
                             <span class="min-w-0"><span class="block truncate text-[15px] font-bold" x-text="i.title"></span><span class="mono block text-[12px] text-meta" x-text="i.id + ' · ' + i.group"></span></span>
                             <span class="text-[13px] font-bold" :class="i.riskTone === 'danger' ? 'text-danger' : 'text-warning'" x-text="i.risk"></span>
@@ -110,15 +110,15 @@
                 <li x-show="queue.length === 0" class="py-10 text-center text-[14px] text-meta">Tidak ada keputusan yang menunggu.</li>
             </ul>
         </div>
-    </div>
+    </dialog>
 </div>
 
 {{-- ================= Palet perintah ================= --}}
 <div x-show="paletteOpen" x-cloak class="fixed inset-0 z-50 flex items-start justify-center px-3 pt-[12vh]">
-    <div class="absolute inset-0" style="background: var(--scrim)" @click="paletteOpen = false"></div>
-    <div role="dialog" aria-modal="true" aria-label="Cari dan perintah" x-trap.noscroll="paletteOpen" x-show="paletteOpen" x-transition:enter="kaca-spring" x-transition:enter-start="opacity-0 -translate-y-4 scale-[.97]" x-transition:enter-end="opacity-100 translate-y-0 scale-100" x-transition:leave="transition duration-150 ease-in" x-transition:leave-end="opacity-0 -translate-y-2 scale-[.98]"
-         @keydown.escape.prevent="paletteOpen = false" @keydown.arrow-down.prevent="active = Math.min(rows.length - 1, active + 1)" @keydown.arrow-up.prevent="active = Math.max(0, active - 1)" @keydown.enter.prevent="runRow()"
-         class="glass-strong relative w-full max-w-[640px] overflow-hidden rounded-[22px] text-ink">
+    <div class="absolute inset-0" style="background: var(--scrim)" @click="closePalette()"></div>
+    <dialog open aria-modal="true" aria-label="Cari dan perintah" x-trap.inert.noscroll.noreturn="paletteOpen" x-show="paletteOpen" x-transition:enter="kaca-spring" x-transition:enter-start="opacity-0 -translate-y-4 scale-[.97]" x-transition:enter-end="opacity-100 translate-y-0 scale-100" x-transition:leave="transition duration-150 ease-in" x-transition:leave-end="opacity-0 -translate-y-2 scale-[.98]"
+         @keydown.escape.prevent="closePalette()" @keydown.arrow-down.prevent="active = Math.min(rows.length - 1, active + 1)" @keydown.arrow-up.prevent="active = Math.max(0, active - 1)" @keydown.enter.prevent="runRow()"
+         class="glass-strong relative inset-auto m-0 p-0 w-full max-w-[640px] overflow-hidden rounded-[22px] text-ink">
         <div class="flex items-center gap-3 border-b border-line px-4">
             <x-ui.icon name="search" class="size-5 text-meta" />
             <input x-ref="paletteInput" x-model="q" @input="active = 0" placeholder="Coba: sengketa, verifikasi mitra, plastik" aria-label="Cari" class="h-14 min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-meta/80">
@@ -148,5 +148,5 @@
             <p x-show="rows.length === 0" class="px-3 py-8 text-center text-[14px] text-meta">Tidak ada yang cocok dengan “<span x-text="q"></span>”.</p>
         </div>
         <div class="mono flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-[12px] text-meta"><span>↑↓ pindah</span><span>↵ buka</span><span>Esc tutup</span></div>
-    </div>
+    </dialog>
 </div>

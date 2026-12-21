@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Inspector;
 
+use App\Models\InspectorProfile;
 use App\Support\Wilayah;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 
 /**
  * Aturan dan pesan validasi bersama Registri Inspector (PBI-01 / SYM-5).
@@ -40,6 +42,17 @@ final class InspectorRules
             'file',
             'mimes:pdf,jpg,jpeg,png',
             'max:'.self::maxUploadKb(),
+        ];
+    }
+
+    /**
+     * @return list<string|Unique>
+     */
+    public static function certificateNumber(InspectorProfile $profile): array
+    {
+        return [
+            'required', 'string', 'max:100',
+            Rule::unique('inspector_profiles', 'no_sertifikat')->ignore($profile->id_inspector, 'id_inspector'),
         ];
     }
 

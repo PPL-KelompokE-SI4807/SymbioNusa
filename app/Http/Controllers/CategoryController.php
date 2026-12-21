@@ -9,6 +9,7 @@ use App\Services\CategoryService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 
 class CategoryController extends Controller
@@ -26,6 +27,17 @@ class CategoryController extends Controller
     {
         $this->authorize('viewAny', Category::class);
 
+        $categories = $this->categoriesForIndex($request);
+        $stats = $this->indexStats();
+
+        return view('categories.index', compact('categories', 'stats'));
+    }
+
+    /**
+     * @return LengthAwarePaginator<int, Category>
+     */
+    private function categoriesForIndex(Request $request): LengthAwarePaginator
+    {
         $query = Category::with(['parent', 'children'])
             ->withCount(['children', 'listings', 'demandRequests']);
 
@@ -35,17 +47,15 @@ class CategoryController extends Controller
         }
 
         // Filter status (default: tampilkan semua atau filter pilihan)
-        if ($status = $request->input('status')) {
-            if (in_array($status, ['AKTIF', 'ARSIP'], true)) {
-                $query->where('status', $status);
-            }
+        $status = $request->input('status');
+        if (in_array($status, ['AKTIF', 'ARSIP'], true)) {
+            $query->where('status', $status);
         }
 
         // Filter risiko
-        if ($risiko = $request->input('tingkat_risiko')) {
-            if (in_array($risiko, ['RENDAH', 'TINGGI'], true)) {
-                $query->where('tingkat_risiko', $risiko);
-            }
+        $risiko = $request->input('tingkat_risiko');
+        if (in_array($risiko, ['RENDAH', 'TINGGI'], true)) {
+            $query->where('tingkat_risiko', $risiko);
         }
 
         // Filter B3
@@ -53,19 +63,23 @@ class CategoryController extends Controller
             $query->where('is_b3_prohibited', (int) $request->input('is_b3_prohibited'));
         }
 
-        $categories = $query->orderBy('categories_id_categories')
+        return $query->orderBy('categories_id_categories')
             ->orderBy('nama')
             ->paginate(15)
             ->withQueryString();
+    }
 
-        $stats = [
+    /**
+     * @return array<string, int>
+     */
+    private function indexStats(): array
+    {
+        return [
             'total' => Category::count(),
             'aktif' => Category::where('status', 'AKTIF')->count(),
             'arsip' => Category::where('status', 'ARSIP')->count(),
             'b3_prohibited' => Category::where('is_b3_prohibited', 1)->count(),
         ];
-
-        return view('categories.index', compact('categories', 'stats'));
     }
 
     /**
@@ -139,7 +153,7 @@ class CategoryController extends Controller
     /**
      * Arsipkan kategori jika tidak sedang digunakan.
      */
-    public function archive(Request $request, Category $category): RedirectResponse
+    public function archive(Category $category): RedirectResponse
     {
         $this->authorize('archive', $category);
 
@@ -161,7 +175,7 @@ class CategoryController extends Controller
     /**
      * Pulihkan kategori dari arsip ke aktif.
      */
-    public function unarchive(Request $request, Category $category): RedirectResponse
+    public function unarchive(Category $category): RedirectResponse
     {
         $this->authorize('update', $category);
 

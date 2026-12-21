@@ -102,7 +102,7 @@ class InspectorRegistryTest extends TestCase
     public function test_filter_status_keahlian_dan_wilayah(): void
     {
         $plastikBanten = InspectorProfile::factory()->withExpertise([$this->plastik->id_categories])->create(['wilayah_tugas' => 'Banten']);
-        $tekstilBali = InspectorProfile::factory()->withExpertise([$this->tekstil->id_categories])->create(['wilayah_tugas' => 'Bali']);
+        $tekstilAceh = InspectorProfile::factory()->withExpertise([$this->tekstil->id_categories])->create(['wilayah_tugas' => 'Aceh']);
         $expired = InspectorProfile::factory()->expired()->withExpertise([$this->plastik->id_categories])->create(['wilayah_tugas' => 'Banten']);
 
         $ids = fn ($response) => collect($response->viewData('inspectors')->items())->pluck('id_inspector')->all();
@@ -110,14 +110,14 @@ class InspectorRegistryTest extends TestCase
         $byExpertise = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['keahlian' => $this->plastik->id_categories]));
         $this->assertEqualsCanonicalizing([$plastikBanten->id_inspector, $expired->id_inspector], $ids($byExpertise));
 
-        $byRegion = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['wilayah' => 'Bali']));
-        $this->assertSame([$tekstilBali->id_inspector], $ids($byRegion));
+        $byRegion = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['wilayah' => 'Aceh']));
+        $this->assertSame([$tekstilAceh->id_inspector], $ids($byRegion));
 
         $byStatus = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['status' => 'NONAKTIF', 'wilayah' => 'Banten']));
         $this->assertSame([$expired->id_inspector], $ids($byStatus));
 
-        $bySearch = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['q' => $tekstilBali->no_sertifikat]));
-        $this->assertSame([$tekstilBali->id_inspector], $ids($bySearch));
+        $bySearch = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['q' => $tekstilAceh->no_sertifikat]));
+        $this->assertSame([$tekstilAceh->id_inspector], $ids($bySearch));
     }
 
     // ---- Daftarkan -------------------------------------------------------

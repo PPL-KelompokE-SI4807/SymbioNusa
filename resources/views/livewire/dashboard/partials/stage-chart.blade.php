@@ -27,7 +27,7 @@
             <p class="mb-1 text-label-sm font-semibold text-on-surface-muted" x-text="mode === 'ton' ? 'ton' : 'Rp'">ton</p>
             <div x-ref="bars" class="bars" @mouseleave="hover = null">
                 <div class="bar-crosshair" x-show="hover !== null" x-cloak :style="crossStyle"></div>
-                <div class="bar-tip" x-show="hover !== null" x-cloak :style="tipStyle" x-text="tipText" role="status"></div>
+                <output class="bar-tip" x-show="hover !== null" x-cloak :style="tipStyle" x-text="tipText"></output>
                 @foreach ($chartStages as $i => $s)
                     @php($barName = $s['short'] === $s['label'] ? $s['label'] : $s['short'].' ('.$s['label'].')')
                     <button type="button" data-bar class="bar-col {{ $focusRing }}" @click="pick({{ $i }})"

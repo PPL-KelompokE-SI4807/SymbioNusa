@@ -4,7 +4,6 @@ namespace App\Http\Requests\Inspector;
 
 use App\Models\InspectorProfile;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 /**
  * Ubah kompetensi dan identitas sertifikat. Masa berlaku diubah lewat Perpanjang.
@@ -29,10 +28,7 @@ class UpdateInspectorProfileRequest extends FormRequest
 
         return [
             ...InspectorRules::competency(),
-            'no_sertifikat' => [
-                'required', 'string', 'max:100',
-                Rule::unique('inspector_profiles', 'no_sertifikat')->ignore($profile->id_inspector, 'id_inspector'),
-            ],
+            'no_sertifikat' => InspectorRules::certificateNumber($profile),
             'sertifikat' => InspectorRules::certificateFile(required: false),
         ];
     }

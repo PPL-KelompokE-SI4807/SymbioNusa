@@ -185,6 +185,8 @@ export function kacaPage() {
 }
 
 export function kacaAdmin(cfg) {
+    let overlayTrigger = null;
+
     return {
         queue: cfg.queue,
         periods: cfg.periods,
@@ -255,15 +257,48 @@ export function kacaAdmin(cfg) {
         get drawerOpen() { return this.drawerIndex !== null; },
         get item() { return this.drawerIndex === null ? null : this.queue[this.drawerIndex] ?? null; },
         get index() { return this.drawerIndex ?? -1; },
-        review(i) { this.drawerIndex = i; },
-        closeDrawer() { this.drawerIndex = null; },
+        rememberOverlayTrigger(trigger = document.activeElement) {
+            overlayTrigger ??= trigger;
+        },
+        restoreOverlayFocus() {
+            const trigger = overlayTrigger;
+            overlayTrigger = null;
+            this.$nextTick(() => {
+                if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+            });
+        },
+        openFullQueue(trigger) {
+            this.rememberOverlayTrigger(trigger);
+            this.fullOpen = true;
+        },
+        closeFullQueue() {
+            this.fullOpen = false;
+            this.restoreOverlayFocus();
+        },
+        review(i, trigger) {
+            this.rememberOverlayTrigger(trigger);
+            this.fullOpen = false;
+            this.paletteOpen = false;
+            this.drawerIndex = i;
+        },
+        closeDrawer() {
+            this.drawerIndex = null;
+            this.restoreOverlayFocus();
+        },
         nav(delta) {
             const next = this.drawerIndex + delta;
             if (next >= 0 && next < this.queue.length) this.drawerIndex = next;
         },
 
         // ---- palet perintah
-        openPalette() {
+        closePalette() {
+            this.paletteOpen = false;
+            this.restoreOverlayFocus();
+        },
+        openPalette(trigger) {
+            this.rememberOverlayTrigger(trigger);
+            this.fullOpen = false;
+            this.drawerIndex = null;
             this.q = '';
             this.active = 0;
             this.paletteOpen = true;
@@ -299,11 +334,11 @@ export function kacaAdmin(cfg) {
             const rows = [];
             items.forEach((i, n) => rows.push({
                 key: 'i' + i.key, head: n === 0 ? 'Antrean keputusan' : null, label: i.title, hint: i.id,
-                run: () => { this.paletteOpen = false; this.review(this.queue.indexOf(i)); },
+                run: () => this.review(this.queue.indexOf(i)),
             }));
             orders.forEach((o, n) => rows.push({
                 key: 'o' + o.code, head: n === 0 ? 'Order' : null, label: o.code + ' · ' + o.material + ' · ' + o.seller, hint: o.stage,
-                run: () => { this.paletteOpen = false; },
+                run: () => this.closePalette(),
             }));
             cmds.forEach((c, n) => rows.push({
                 key: 'c' + c.url, head: n === 0 ? 'Perintah' : null, label: c.label, hint: '↵',
@@ -319,11 +354,11 @@ export function kacaAdmin(cfg) {
         onKey(e) {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
-                if (this.paletteOpen) this.paletteOpen = false; else this.openPalette();
+                if (this.paletteOpen) this.closePalette(); else this.openPalette();
                 return;
             }
             if (this.paletteOpen) return;
-            if (this.fullOpen && e.key === 'Escape') { this.fullOpen = false; return; }
+            if (this.fullOpen && e.key === 'Escape') { this.closeFullQueue(); return; }
             if (!this.drawerOpen) return;
             const t = e.target;
             const typing = t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['radio', 'checkbox'].includes(t.type));
