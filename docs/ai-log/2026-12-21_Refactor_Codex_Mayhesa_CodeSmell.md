@@ -39,3 +39,11 @@ Permintaan Mayhesa di sesi Codex untuk mengaudit empat area, refactor per batch,
 - SYM-6: Pemeriksaan parent sendiri dibuat satu guard dengan perbandingan int yang sama.
 - SYM-28: Fixture wilayah menjadi data ber-key eksplisit dan tidak lagi memakai 11 argumen posisi. Perbandingan ketat dengan HEAD sebelumnya menghasilkan payload identik untuk 19 wilayah.
 - Tes terarah tiga area lulus 45/45. Dashboard diuji ulang setelah fixture dipindahkan ke konstanta dan lulus 16/16.
+
+### Tindak lanjut kedua
+
+- SYM-5: Konteks aktor dan IP juga dipakai di batas tulis audit. Kegagalan simpan sertifikat punya tipe khusus yang tetap merupakan RuntimeException.
+- SYM-6: Action arsip dan pulihkan melepas parameter Request yang tidak dipakai. Route, binding dan Policy tetap sama.
+- SYM-7: Pencatatan memisahkan cek order, pemilihan faktor di bawah lock, dan kalkulasi serta upsert. Validasi aktivasi menjaga prioritas pesan yang sama.
+- SYM-28: Data wilayah demonstrasi dipisah dari query telemetry. Join kategori pada antrean dan agregat order Buyer/Seller yang semantik perhitungannya sama dipakai bersama.
+- Verifikasi: 81 tes terarah dan 16 tes Dashboard ulang lulus.

@@ -63,19 +63,19 @@ final class BuyerDashboardBuilder
      */
     private function buildMetrics(int $companyId, Carbon $today, Collection $byKey): array
     {
-        $sum = fn (array $keys, string $field) => (float) collect($keys)->sum(fn ($k) => $byKey[$k][$field] ?? 0);
         $activeStatuses = DashboardService::ACTIVE_ORDER_STATUSES;
+        $orders = $this->support->orderMetrics($byKey, $activeStatuses);
         $invoices = $this->support->invoiceMetrics($companyId, 'buyer', $today);
         $impact = ImpactLog::whereHas('purchaseOrder', fn ($q) => $q->where('companies_id_buyer', $companyId))
             ->selectRaw('COALESCE(SUM(tonase_ton), 0) AS ton, COALESCE(SUM(hemat_buyer_rp), 0) AS hemat')
             ->first();
 
         return [
-            'nilai_selesai' => $sum(['SELESAI'], 'nilai'),
-            'order_selesai' => (int) ($byKey['SELESAI']['count'] ?? 0),
-            'nilai_berjalan' => $sum($activeStatuses, 'nilai'),
+            'nilai_selesai' => $orders['nilai_selesai'],
+            'order_selesai' => $orders['order_selesai'],
+            'nilai_berjalan' => $orders['nilai_berjalan'],
             'ton_diterima' => (float) ($impact->ton ?? 0),
-            'ton_berjalan' => $sum($activeStatuses, 'kg') / 1000,
+            'ton_berjalan' => $orders['ton_berjalan'],
             'tagihan_terbuka' => $invoices['issued'],
             'tagihan_dibayar' => $invoices['paid'],
             'tagihan_lewat' => $invoices['overdue'],
@@ -169,8 +169,8 @@ final class BuyerDashboardBuilder
         return [
             'id' => 'bayar-'.$inv->id_invoice,
             'po' => (int) $inv->purchase_orders_id_purchase_order,
-            'title' => $inv->nomor.' · '.Format::rupiahShort($inv->total),
-            'meta' => ($inv->purchaseOrder->seller->nama ?? '–').' · PO-'.$inv->purchase_orders_id_purchase_order,
+            'title' => $inv->nomor.' Â· '.Format::rupiahShort($inv->total),
+            'meta' => ($inv->purchaseOrder->seller->nama ?? 'â€“').' Â· PO-'.$inv->purchase_orders_id_purchase_order,
             'party' => $inv->purchaseOrder->seller->nama ?? 'Invoice',
             'person' => false,
             'urgent' => $due !== null && $due->lte($soon),
@@ -214,8 +214,8 @@ final class BuyerDashboardBuilder
         return [
             'id' => 'rfq-'.$rfq->id_rfq_contract,
             'po' => null,
-            'title' => 'RFQ-'.$rfq->id_rfq_contract.' · '.($rfq->listing->category->nama ?? $rfq->listing->judul ?? 'Listing'),
-            'meta' => ($rfq->listing->company->nama ?? '–').($rfq->volume_kg_disepakati ? ' · '.Format::kg($rfq->volume_kg_disepakati) : '').($rfq->harga_disepakati ? ' · '.Format::rupiah($rfq->harga_disepakati).'/kg' : ''),
+            'title' => 'RFQ-'.$rfq->id_rfq_contract.' Â· '.($rfq->listing->category->nama ?? $rfq->listing->judul ?? 'Listing'),
+            'meta' => ($rfq->listing->company->nama ?? 'â€“').($rfq->volume_kg_disepakati ? ' Â· '.Format::kg($rfq->volume_kg_disepakati) : '').($rfq->harga_disepakati ? ' Â· '.Format::rupiah($rfq->harga_disepakati).'/kg' : ''),
             'party' => $rfq->listing->company->nama ?? 'RFQ',
             'person' => false,
             'urgent' => $due !== null && $due->lte($soon),
@@ -276,14 +276,14 @@ final class BuyerDashboardBuilder
         $jadwal = $r->jadwal ? Carbon::parse($r->jadwal)->timezone(self::TIMEZONE) : null;
         $tiba = $r->tiba ? Carbon::parse($r->tiba)->timezone(self::TIMEZONE) : null;
         $stage = $this->shipmentStage($r->status, $tiba);
-        [$from, $to] = array_pad(array_map('trim', explode('→', (string) $r->rute)), 2, null);
+        [$from, $to] = array_pad(array_map('trim', explode('â†’', (string) $r->rute)), 2, null);
         $material = $materials[(int) $r->po] ?? null;
         $stamp = fn (?Carbon $t) => $t ? Format::date($t).', '.$t->format('H.i').' WIB' : null;
 
         return [
             'id' => (int) $r->id,
             'po' => (int) $r->po,
-            'title' => 'PO-'.$r->po.($material['nama'] ?? null ? ' · '.$material['nama'] : ''),
+            'title' => 'PO-'.$r->po.($material['nama'] ?? null ? ' Â· '.$material['nama'] : ''),
             'seller' => $r->seller,
             'from' => $from ?: ($material['lokasi'] ?? 'Lokasi Seller'),
             'to' => $to ?: 'Gudang Anda',

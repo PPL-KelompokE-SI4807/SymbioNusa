@@ -6,6 +6,7 @@ use App\Models\Invoice;
 use App\Support\Format;
 use App\Support\MaterialPhoto;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,6 +17,23 @@ final class DashboardSupport
     private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
     private const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+    /**
+     * @param  Collection<string, array<string, mixed>>  $byKey
+     * @param  list<string>  $activeStatuses
+     * @return array{nilai_selesai: float, order_selesai: int, nilai_berjalan: float, ton_berjalan: float}
+     */
+    public function orderMetrics(Collection $byKey, array $activeStatuses): array
+    {
+        $sum = fn (array $keys, string $field) => (float) collect($keys)->sum(fn ($key) => $byKey[$key][$field] ?? 0);
+
+        return [
+            'nilai_selesai' => $sum(['SELESAI'], 'nilai'),
+            'order_selesai' => (int) ($byKey['SELESAI']['count'] ?? 0),
+            'nilai_berjalan' => $sum($activeStatuses, 'nilai'),
+            'ton_berjalan' => $sum($activeStatuses, 'kg') / 1000,
+        ];
+    }
 
     /**
      * @param  'buyer'|'seller'  $role
@@ -45,8 +63,8 @@ final class DashboardSupport
         return array_map(fn (array $order) => [
             'id' => $key.'-'.$order['id'],
             'po' => $order['id'],
-            'title' => $order['code'].($order['kategori'] ? ' · '.$order['kategori'] : ''),
-            'meta' => $order[$party].' · '.Format::kg($order['kg']).' · '.Format::rupiahShort($order['nilai']),
+            'title' => $order['code'].($order['kategori'] ? ' Â· '.$order['kategori'] : ''),
+            'meta' => $order[$party].' Â· '.Format::kg($order['kg']).' Â· '.Format::rupiahShort($order['nilai']),
             'party' => $order[$party],
             'person' => false,
             'urgent' => false,
@@ -58,7 +76,7 @@ final class DashboardSupport
     }
 
     /**
-     * Token warna kategori (panduan dashboard §3.2) dari nama kategori.
+     * Token warna kategori (panduan dashboard Â§3.2) dari nama kategori.
      */
     public static function categoryColor(?string $name): ?string
     {
@@ -83,7 +101,7 @@ final class DashboardSupport
     }
 
     /**
-     * Posisi status order di alur normal 10 langkah (1–10); null untuk jalur keluar atau status tak dikenal.
+     * Posisi status order di alur normal 10 langkah (1â€“10); null untuk jalur keluar atau status tak dikenal.
      */
     public function flowStep(string|\BackedEnum|null $status): ?int
     {
@@ -131,7 +149,7 @@ final class DashboardSupport
     }
 
     /**
-     * Kategori, lokasi, dan foto material per PO (lewat RFQ → listing → kategori).
+     * Kategori, lokasi, dan foto material per PO (lewat RFQ â†’ listing â†’ kategori).
      *
      * @param  list<int>  $orderIds
      * @return array<int, array{nama: ?string, lokasi: ?string, photo: ?string}>

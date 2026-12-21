@@ -60,17 +60,17 @@ final class SellerDashboardBuilder
      */
     private function buildMetrics(int $companyId, Carbon $today, Collection $byKey, array $activeStatuses, $published): array
     {
-        $sum = fn (array $keys, string $field) => (float) collect($keys)->sum(fn ($k) => $byKey[$k][$field] ?? 0);
+        $orders = $this->support->orderMetrics($byKey, $activeStatuses);
         $invoices = $this->support->invoiceMetrics($companyId, 'seller', $today);
         $stokKg = (float) (clone $published)->sum('stok_kg');
         $volumeKg = (float) (clone $published)->sum('volume_kg');
 
         return [
-            'nilai_selesai' => $sum(['SELESAI'], 'nilai'),
-            'order_selesai' => (int) ($byKey['SELESAI']['count'] ?? 0),
-            'nilai_berjalan' => $sum($activeStatuses, 'nilai'),
+            'nilai_selesai' => $orders['nilai_selesai'],
+            'order_selesai' => $orders['order_selesai'],
+            'nilai_berjalan' => $orders['nilai_berjalan'],
             'ton_terdaur' => (float) ImpactLog::whereHas('purchaseOrder', fn ($q) => $q->where('companies_id_seller', $companyId))->sum('tonase_ton'),
-            'ton_berjalan' => $sum($activeStatuses, 'kg') / 1000,
+            'ton_berjalan' => $orders['ton_berjalan'],
             'invoice_belum' => $invoices['issued'],
             'invoice_dibayar' => $invoices['paid'],
             'invoice_lewat' => $invoices['overdue'],
@@ -169,8 +169,8 @@ final class SellerDashboardBuilder
         return [
             'id' => 'rfq-'.$rfq->id_rfq_contract,
             'po' => null,
-            'title' => 'RFQ-'.$rfq->id_rfq_contract.' · '.($rfq->listing->category->nama ?? $rfq->listing->judul ?? 'Listing'),
-            'meta' => ($rfq->company->nama ?? '–').($rfq->volume_kg_disepakati ? ' · '.Format::kg($rfq->volume_kg_disepakati) : '').($due ? ' · tenggat '.$due->format('H.i').' WIB' : ''),
+            'title' => 'RFQ-'.$rfq->id_rfq_contract.' Â· '.($rfq->listing->category->nama ?? $rfq->listing->judul ?? 'Listing'),
+            'meta' => ($rfq->company->nama ?? 'â€“').($rfq->volume_kg_disepakati ? ' Â· '.Format::kg($rfq->volume_kg_disepakati) : '').($due ? ' Â· tenggat '.$due->format('H.i').' WIB' : ''),
             'party' => $rfq->company->nama ?? 'RFQ',
             'person' => false,
             'urgent' => $due !== null && $due->lte($soon),
@@ -201,8 +201,8 @@ final class SellerDashboardBuilder
             'items' => (clone $proofs)->orderBy('id_payment')->limit(DashboardService::LIST_LIMIT)->get()->map(fn (Payment $pay) => [
                 'id' => 'bukti-'.$pay->id_payment,
                 'po' => $pay->invoice->purchase_orders_id_purchase_order ?? null,
-                'title' => ($pay->invoice->nomor ?? 'Invoice').' · '.Format::rupiahShort($pay->nominal),
-                'meta' => ($pay->invoice->purchaseOrder->buyer->nama ?? '–').($pay->rekening_asal ? ' · dari '.$pay->rekening_asal : ''),
+                'title' => ($pay->invoice->nomor ?? 'Invoice').' Â· '.Format::rupiahShort($pay->nominal),
+                'meta' => ($pay->invoice->purchaseOrder->buyer->nama ?? 'â€“').($pay->rekening_asal ? ' Â· dari '.$pay->rekening_asal : ''),
                 'party' => $pay->invoice->purchaseOrder->buyer->nama ?? 'Pembayaran',
                 'person' => false,
                 'urgent' => false,
