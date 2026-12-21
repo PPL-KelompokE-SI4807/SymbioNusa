@@ -30,6 +30,104 @@ final class AdminKacaTelemetryBuilder
 
     private const EAST_JAVA = 'Jawa Timur';
 
+    private const REGIONS = [
+        [
+            'code' => 'SRG', 'name' => 'Serang', 'prov' => 'Banten',
+            'c' => 0, 'r' => 1, 'orders' => 2, 'ton' => 6.1, 'inspectors' => 1, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'TGR', 'name' => 'Tangerang', 'prov' => 'Banten',
+            'c' => 1, 'r' => 1, 'orders' => 5, 'ton' => 14.8, 'inspectors' => 2, 'status' => 'temuan',
+            'note' => 'Label kemasan cacahan plastik tidak mencantumkan kode resin', 'noteId' => 'CMP-0031',
+        ],
+        [
+            'code' => 'JKT', 'name' => 'Jakarta Timur', 'prov' => 'DKI Jakarta',
+            'c' => 2, 'r' => 0, 'orders' => 6, 'ton' => 12.2, 'inspectors' => 2, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'BKS', 'name' => 'Bekasi', 'prov' => self::WEST_JAVA,
+            'c' => 3, 'r' => 0, 'orders' => 7, 'ton' => 21.4, 'inspectors' => 2, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'KRW', 'name' => 'Karawang', 'prov' => self::WEST_JAVA,
+            'c' => 4, 'r' => 0, 'orders' => 4, 'ton' => 15.9, 'inspectors' => 1, 'status' => 'peringatan',
+            'note' => 'Dua pengiriman tanpa manifes digital dalam 30 hari', 'noteId' => 'CMP-0028',
+        ],
+        [
+            'code' => 'BGR', 'name' => 'Bogor', 'prov' => self::WEST_JAVA,
+            'c' => 2, 'r' => 1, 'orders' => 3, 'ton' => 7.3, 'inspectors' => 1, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'CMH', 'name' => 'Cimahi', 'prov' => self::WEST_JAVA,
+            'c' => 3, 'r' => 1, 'orders' => 4, 'ton' => 9.8, 'inspectors' => 1, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'BDG', 'name' => 'Bandung', 'prov' => self::WEST_JAVA,
+            'c' => 4, 'r' => 1, 'orders' => 9, 'ton' => 33.8, 'inspectors' => 3, 'status' => 'temuan',
+            'note' => 'Kadar air ampas tahu di atas batas pada 2 inspeksi', 'noteId' => 'CMP-0033',
+        ],
+        [
+            'code' => 'MJL', 'name' => 'Majalaya', 'prov' => self::WEST_JAVA,
+            'c' => 4, 'r' => 2, 'orders' => 3, 'ton' => 8.4, 'inspectors' => 1, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'TSM', 'name' => 'Tasikmalaya', 'prov' => self::WEST_JAVA,
+            'c' => 5, 'r' => 2, 'orders' => 0, 'ton' => 0.0, 'inspectors' => 0, 'status' => 'sepi',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'CRB', 'name' => 'Cirebon', 'prov' => self::WEST_JAVA,
+            'c' => 6, 'r' => 1, 'orders' => 1, 'ton' => 2.6, 'inspectors' => 0, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'TGL', 'name' => 'Tegal', 'prov' => self::CENTRAL_JAVA,
+            'c' => 7, 'r' => 1, 'orders' => 0, 'ton' => 0.0, 'inspectors' => 0, 'status' => 'sepi',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'SMG', 'name' => 'Semarang', 'prov' => self::CENTRAL_JAVA,
+            'c' => 8, 'r' => 0, 'orders' => 4, 'ton' => 11.7, 'inspectors' => 1, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'KDS', 'name' => 'Kudus', 'prov' => self::CENTRAL_JAVA,
+            'c' => 9, 'r' => 0, 'orders' => 2, 'ton' => 5.2, 'inspectors' => 0, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'SKA', 'name' => 'Surakarta', 'prov' => self::CENTRAL_JAVA,
+            'c' => 8, 'r' => 1, 'orders' => 1, 'ton' => 1.9, 'inspectors' => 0, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'GSK', 'name' => 'Gresik', 'prov' => self::EAST_JAVA,
+            'c' => 10, 'r' => 0, 'orders' => 0, 'ton' => 0.0, 'inspectors' => 0, 'status' => 'sepi',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'SBY', 'name' => 'Surabaya', 'prov' => self::EAST_JAVA,
+            'c' => 11, 'r' => 0, 'orders' => 3, 'ton' => 8.9, 'inspectors' => 1, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+        [
+            'code' => 'SDA', 'name' => 'Sidoarjo', 'prov' => self::EAST_JAVA,
+            'c' => 11, 'r' => 1, 'orders' => 2, 'ton' => 4.4, 'inspectors' => 0, 'status' => 'temuan',
+            'note' => 'Laporan mutu serbuk kayu belum diunggah lewat 7 hari', 'noteId' => 'CMP-0035',
+        ],
+        [
+            'code' => 'MLG', 'name' => 'Malang', 'prov' => self::EAST_JAVA,
+            'c' => 10, 'r' => 2, 'orders' => 1, 'ton' => 2.2, 'inspectors' => 0, 'status' => 'patuh',
+            'note' => null, 'noteId' => null,
+        ],
+    ];
+
     public function __construct(private readonly AdminKacaSupport $support) {}
 
     /**
@@ -153,32 +251,7 @@ final class AdminKacaTelemetryBuilder
      */
     public function regions(): array
     {
-        $r = fn (string $code, string $name, string $prov, int $c, int $row, int $orders, float $ton, int $insp, string $status, ?string $note = null, ?string $noteId = null) => [
-            'code' => $code, 'name' => $name, 'prov' => $prov, 'c' => $c, 'r' => $row, 'orders' => $orders, 'ton' => $ton,
-            'inspectors' => $insp, 'status' => $status, 'note' => $note, 'noteId' => $noteId,
-        ];
-
-        return [
-            $r('SRG', 'Serang', 'Banten', 0, 1, 2, 6.1, 1, 'patuh'),
-            $r('TGR', 'Tangerang', 'Banten', 1, 1, 5, 14.8, 2, 'temuan', 'Label kemasan cacahan plastik tidak mencantumkan kode resin', 'CMP-0031'),
-            $r('JKT', 'Jakarta Timur', 'DKI Jakarta', 2, 0, 6, 12.2, 2, 'patuh'),
-            $r('BKS', 'Bekasi', self::WEST_JAVA, 3, 0, 7, 21.4, 2, 'patuh'),
-            $r('KRW', 'Karawang', self::WEST_JAVA, 4, 0, 4, 15.9, 1, 'peringatan', 'Dua pengiriman tanpa manifes digital dalam 30 hari', 'CMP-0028'),
-            $r('BGR', 'Bogor', self::WEST_JAVA, 2, 1, 3, 7.3, 1, 'patuh'),
-            $r('CMH', 'Cimahi', self::WEST_JAVA, 3, 1, 4, 9.8, 1, 'patuh'),
-            $r('BDG', 'Bandung', self::WEST_JAVA, 4, 1, 9, 33.8, 3, 'temuan', 'Kadar air ampas tahu di atas batas pada 2 inspeksi', 'CMP-0033'),
-            $r('MJL', 'Majalaya', self::WEST_JAVA, 4, 2, 3, 8.4, 1, 'patuh'),
-            $r('TSM', 'Tasikmalaya', self::WEST_JAVA, 5, 2, 0, 0, 0, 'sepi'),
-            $r('CRB', 'Cirebon', self::WEST_JAVA, 6, 1, 1, 2.6, 0, 'patuh'),
-            $r('TGL', 'Tegal', self::CENTRAL_JAVA, 7, 1, 0, 0, 0, 'sepi'),
-            $r('SMG', 'Semarang', self::CENTRAL_JAVA, 8, 0, 4, 11.7, 1, 'patuh'),
-            $r('KDS', 'Kudus', self::CENTRAL_JAVA, 9, 0, 2, 5.2, 0, 'patuh'),
-            $r('SKA', 'Surakarta', self::CENTRAL_JAVA, 8, 1, 1, 1.9, 0, 'patuh'),
-            $r('GSK', 'Gresik', self::EAST_JAVA, 10, 0, 0, 0, 0, 'sepi'),
-            $r('SBY', 'Surabaya', self::EAST_JAVA, 11, 0, 3, 8.9, 1, 'patuh'),
-            $r('SDA', 'Sidoarjo', self::EAST_JAVA, 11, 1, 2, 4.4, 0, 'temuan', 'Laporan mutu serbuk kayu belum diunggah lewat 7 hari', 'CMP-0035'),
-            $r('MLG', 'Malang', self::EAST_JAVA, 10, 2, 1, 2.2, 0, 'patuh'),
-        ];
+        return self::REGIONS;
     }
 
     /**

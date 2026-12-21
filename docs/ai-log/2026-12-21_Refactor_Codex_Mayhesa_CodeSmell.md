@@ -32,3 +32,10 @@ Permintaan Mayhesa di sesi Codex untuk mengaudit empat area, refactor per batch,
 - SonarQube menandai label, zona waktu dan alias query yang berulang, serta pilihan status bertingkat pada Dashboard. Tindak lanjut menggunakan konstanta dan match dengan nilai yang sama.
 - Sebelum tindak lanjut, CI pada 9b3bd3c lulus 450 tes dengan 2.677 asersi. Pengujian lokal pada skema MySQL baru juga lulus 450 tes. Pada skema pengujian lama, kolom review yang diperlukan belum tersedia.
 - Sesudah tindak lanjut Dashboard, tes DashboardTest dan DashboardMockedTest lulus 16 tes dengan 119 asersi.
+
+### Audit lanjutan
+
+- SYM-5: Helper penyimpanan menggunakan konteks audit untuk aktor dan IP. Kontrak publik InspectorService tetap sama.
+- SYM-6: Pemeriksaan parent sendiri dibuat satu guard dengan perbandingan int yang sama.
+- SYM-28: Fixture wilayah menjadi data ber-key eksplisit dan tidak lagi memakai 11 argumen posisi. Perbandingan ketat dengan HEAD sebelumnya menghasilkan payload identik untuk 19 wilayah.
+- Tes terarah tiga area lulus 45/45. Dashboard diuji ulang setelah fixture dipindahkan ke konstanta dan lulus 16/16.
