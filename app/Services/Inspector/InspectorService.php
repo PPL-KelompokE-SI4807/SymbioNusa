@@ -57,7 +57,7 @@ class InspectorService
             'bidang_keahlian' => $this->normalizeIds($data['bidang_keahlian']),
             'wilayah_tugas' => $data['wilayah_tugas'],
             'no_sertifikat' => trim($data['no_sertifikat']),
-        ], $certificate, $actor, $ip, 'INSPECTOR_DIUBAH');
+        ], $certificate, new InspectorAuditContext($actor, $ip), 'INSPECTOR_DIUBAH');
     }
 
     /**
@@ -71,15 +71,15 @@ class InspectorService
             'berlaku_sampai' => $data['berlaku_sampai'],
             'no_sertifikat' => trim($data['no_sertifikat']),
             'status_aktif' => 1,
-        ], $certificate, $actor, $ip, 'INSPECTOR_DIPERPANJANG');
+        ], $certificate, new InspectorAuditContext($actor, $ip), 'INSPECTOR_DIPERPANJANG');
     }
 
     /**
      * @param  array<string, mixed>  $attributes
      */
-    private function saveProfileChanges(InspectorProfile $profile, array $attributes, ?UploadedFile $certificate, User $actor, ?string $ip, string $action): InspectorProfile
+    private function saveProfileChanges(InspectorProfile $profile, array $attributes, ?UploadedFile $certificate, InspectorAuditContext $auditContext, string $action): InspectorProfile
     {
-        return $this->withStoredFile($certificate, function (?string $path) use ($profile, $attributes, $actor, $ip, $action) {
+        return $this->withStoredFile($certificate, function (?string $path) use ($profile, $attributes, $auditContext, $action) {
             $before = $this->snapshot($profile);
 
             $profile->fill($attributes);
@@ -88,7 +88,7 @@ class InspectorService
             }
             $profile->save();
 
-            $this->audit($action, $profile, $before, $this->snapshot($profile), $actor, $ip);
+            $this->audit($action, $profile, $before, $this->snapshot($profile), $auditContext->actor, $auditContext->ip);
 
             return $profile;
         });
