@@ -86,7 +86,14 @@
             </x-ui.button>
         </div>
 
-        <div class="mt-4 border-t border-line pt-4" role="status" aria-live="polite">
+        <div class="mt-4 border-t border-line pt-4">
+            <output class="sr-only">
+                @if ($estimate !== null)
+                    Estimasi tersedia. Emisi bersih ditekan {{ Format::number($estimate['co2e_net_kg'], 2) }} kg CO₂e.
+                @elseif ($errors->any())
+                    Periksa isian yang ditandai sebelum menghitung pratinjau.
+                @endif
+            </output>
             @if ($estimate !== null)
                 <div wire:dirty.remove>
                     <dl class="divide-y divide-line text-body-sm">
