@@ -153,7 +153,7 @@ class CategoryController extends Controller
     /**
      * Arsipkan kategori jika tidak sedang digunakan.
      */
-    public function archive(Request $request, Category $category): RedirectResponse
+    public function archive(Category $category): RedirectResponse
     {
         $this->authorize('archive', $category);
 
@@ -175,7 +175,7 @@ class CategoryController extends Controller
     /**
      * Pulihkan kategori dari arsip ke aktif.
      */
-    public function unarchive(Request $request, Category $category): RedirectResponse
+    public function unarchive(Category $category): RedirectResponse
     {
         $this->authorize('update', $category);
 
