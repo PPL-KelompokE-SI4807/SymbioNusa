@@ -48,6 +48,12 @@
             </x-slot:actions>
         </x-ui.page-header>
 
+        @if ($status === \App\Models\Company::STATUS_REJECTED)
+            <x-ui.alert variant="warning" title="Verifikasi perusahaan ditolak" class="my-6">
+                <p class="break-words">{{ $rejectionReason ?? 'Hubungi Admin/DLH untuk mengetahui alasan penolakan.' }}</p>
+            </x-ui.alert>
+        @endif
+
         @if ($company)
             <x-ui.card title="Skor Mitra" class="my-6">
                 <x-review.score :score="$partnerScore" :detailed="true" />
@@ -71,7 +77,7 @@
                     <x-ui.field label="Tipe kemitraan" for="tipe" name="tipe" required>
                         <x-ui.select id="tipe" name="tipe" required class="h-11">
                             @foreach (['SELLER' => 'Seller (Penghasil Sisa Produksi)', 'BUYER' => 'Buyer (Pemanfaat Bahan Sekunder)', 'KEDUANYA' => 'Keduanya (Seller & Buyer)'] as $val => $label)
-                                <option value="{{ $val }}" @selected(old('tipe', $company->tipe ?? 'SELLER') === $val)>{{ $label }}</option>
+                                <option value="{{ $val }}" @selected(old('tipe', $company->tipe ?? $user->role) === $val)>{{ $label }}</option>
                             @endforeach
                         </x-ui.select>
                     </x-ui.field>
