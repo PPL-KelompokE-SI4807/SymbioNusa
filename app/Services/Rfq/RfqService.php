@@ -7,12 +7,15 @@ use App\Models\Listing;
 use App\Models\RfqContract;
 use App\Models\RfqOffer;
 use App\Models\User;
+use App\Services\Notification\NotificationService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RfqService
 {
+    public function __construct(private readonly NotificationService $notifications) {}
+
     /**
      * Membuat kontrak RFQ baru dan mencatat penawaran pertama dari Buyer.
      *
@@ -57,6 +60,19 @@ class RfqService
                 'rfq_contracts_id_rfq_contract' => $rfq->id_rfq_contract,
                 'companies_id_company' => $buyer->id_company,
             ]);
+
+            $sellers = User::query()
+                ->where('id_company', $listing->companies_id_company)
+                ->where('role', 'SELLER')
+                ->where('status', 'AKTIF')
+                ->get(['id_user']);
+
+            foreach ($sellers as $seller) {
+                $this->notifications->send($seller->id_user, 'rfq.diajukan', [
+                    'id_rfq_contract' => $rfq->id_rfq_contract,
+                    'pesan' => 'Penawaran baru untuk '.$listing->judul.'.',
+                ]);
+            }
 
             return $rfq;
         });
