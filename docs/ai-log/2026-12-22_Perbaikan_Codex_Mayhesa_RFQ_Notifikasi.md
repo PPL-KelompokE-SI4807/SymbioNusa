@@ -23,4 +23,6 @@
 ## Bukti
 
 - Base — [staging 3129e544](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/commit/3129e544324ec605641bf0400a75e7e126512018).
-- Verifikasi — Pint, Larastan, build aset, dan pengujian regresi pada database lokal terpisah.
+- PR — [#55 ke staging](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/pull/55).
+- Verifikasi — [CI awal lulus](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/actions/runs/50994862939). Uji browser Chrome lokal melewati detail katalog, pilihan listing otomatis, pengajuan RFQ, pembukaan lonceng Seller, dan aksi baca dengan Enter.
+- Pemeriksaan tampilan — Visual QA dijalankan pada 320–1440 px. Tombol Tandai dibaca diperbesar menjadi 44 px setelah pemeriksaan mobile. Pemindaian otomatis melaporkan dua anomali pengambilan sampel kontras pada dua tautan sidebar bersama di 1024 × 768.

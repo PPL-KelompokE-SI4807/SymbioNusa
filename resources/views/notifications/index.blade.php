@@ -67,7 +67,7 @@
                         @if ($notification->read_at === null)
                             <form method="POST" action="{{ route('notifications.read', ['notification' => $notification->id_notification, 'page' => $notifications->currentPage()]) }}">
                                 @csrf
-                                <x-ui.button type="submit" variant="secondary" :aria-label="'Tandai dibaca: '.$title">
+                                <x-ui.button type="submit" variant="secondary" size="lg" :aria-label="'Tandai dibaca: '.$title">
                                     Tandai dibaca
                                 </x-ui.button>
                             </form>
