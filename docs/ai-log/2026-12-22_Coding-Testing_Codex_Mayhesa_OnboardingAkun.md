@@ -23,6 +23,6 @@ Implementasikan alur penerbitan akun Buyer, Seller, dan Inspector dari worktree 
 
 ## Bukti
 
-- **Commit/PR** [Perubahan dari staging](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/compare/staging...codex/account-onboarding).
+- **Commit/PR** [Commit implementasi c4f3f4e](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/commit/c4f3f4e4de206d18ee8e6b88a7a4b342c0194bc8) dan [draft PR #56 ke staging](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/pull/56).
 - **Test** Seluruh 461 tes PHPUnit lulus dengan 2.839 assertion pada MariaDB terisolasi dan transport email `array`. Skenario meliputi route tamu dan peran yang ditolak, akun duplikat, token sekali pakai, login awal, blokir publikasi/transaksi sebelum verifikasi, dokumen serta keputusan PBI-08, dan sertifikat Inspector. Pint, Larastan, build Vite, dan detektor Impeccable lulus.
 - **OCI** [Deploy staging terakhir yang terverifikasi](https://github.com/PPL-KelompokE-SI4807/SymbioNusa/actions/runs/50995979331) berhasil pada SHA basis. Pemeriksaan nama variabel dan secret di GitHub tidak mengonfirmasi konfigurasi runtime email pada VM. Pengiriman email OCI dan deployment branch ini belum diuji.
