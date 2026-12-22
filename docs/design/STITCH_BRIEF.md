@@ -12,7 +12,7 @@ Every page has the same app shell: left sidebar (logo "S" green square + "Symbio
 
 **Admin Platform / DLH** (subtitle "Admin Platform / DLH") — the regulator; clears verification queues, master data, disputes, compliance.
 - UTAMA: Dashboard
-- MASTER DATA: Registri Inspector · Kategori Material · Parameter Dampak
+- MASTER DATA: Penerbitan Akun · Registri Inspector · Kategori Material · Parameter Dampak
 - VERIFIKASI & TRANSAKSI: Verifikasi Mitra · Moderasi Listing · Penugasan Inspeksi · Sengketa & Klaim
 - PENGAWASAN: Pengawasan DLH · Moderasi Ulasan
 

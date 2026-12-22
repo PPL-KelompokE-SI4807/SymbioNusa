@@ -16,13 +16,24 @@ class ResetPasswordNotification extends ResetPassword
      */
     public function toMail($notifiable): MailMessage
     {
-        $url = route('password.reset', [
+        $url = rtrim((string) config('app.url'), '/').route('password.reset', [
             'token' => $this->token,
             'email' => $notifiable->getEmailForPasswordReset(),
-        ]);
+        ], absolute: false);
 
         $broker = config('auth.defaults.passwords');
         $minutes = (int) config("auth.passwords.{$broker}.expire", 60);
+
+        if ($notifiable->password_hash === null) {
+            return (new MailMessage)
+                ->subject('Siapkan akun SymbioNusa Anda')
+                ->greeting('Halo, '.$notifiable->nama.'!')
+                ->line('Admin/DLH telah menyiapkan akun SymbioNusa Anda. Buat kata sandi sebelum masuk.')
+                ->action('Buat Kata Sandi', $url)
+                ->line("Tautan ini berlaku selama {$minutes} menit.")
+                ->line('Jika Anda tidak meminta akun SymbioNusa, abaikan email ini.')
+                ->salutation('Salam, Tim SymbioNusa');
+        }
 
         return (new MailMessage)
             ->subject('Atur ulang kata sandi SymbioNusa')

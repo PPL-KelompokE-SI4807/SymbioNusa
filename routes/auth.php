@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Controllers\Auth\AccountIssuanceController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\DemoLoginController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 // SYM-25: halaman form tamu tidak disimpan cache browser, agar tombol Back tidak menampilkan token CSRF lama.
@@ -31,6 +33,14 @@ Route::middleware('guest')->group(function () use ($noStore) {
         ->middleware('throttle:6,1')
         ->name('password.store');
 });
+
+Route::middleware(['auth', 'can:issueAccount,'.User::class, $noStore])
+    ->prefix('admin/akun-mitra')->name('admin.accounts.')
+    ->group(function () {
+        Route::get('/', [AccountIssuanceController::class, 'create'])->name('create');
+        Route::post('/', [AccountIssuanceController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::post('/kirim-ulang', [AccountIssuanceController::class, 'resend'])->middleware('throttle:10,1')->name('resend');
+    });
 
 // FND-02 (SYM-2): Logout
 Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])

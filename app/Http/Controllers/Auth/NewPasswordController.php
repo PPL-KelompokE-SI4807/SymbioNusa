@@ -32,6 +32,7 @@ class NewPasswordController extends Controller
                 'password' => $request->string('password')->toString(),
                 'password_confirmation' => $request->string('password_confirmation')->toString(),
                 'token' => $request->string('token')->toString(),
+                'status' => 'AKTIF',
             ],
             function (User $user, string $password): void {
                 // Cast 'hashed' pada model User meng-hash nilai ini sebelum disimpan ke password_hash.

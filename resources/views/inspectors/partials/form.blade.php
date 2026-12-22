@@ -30,8 +30,9 @@
         </dl>
     @elseif ($candidates->isEmpty())
         <x-ui.alert variant="warning" title="Belum ada akun Inspector yang bisa didaftarkan">
-            Semua akun berperan Inspector sudah terdaftar, atau belum ada akun Inspector aktif. Buat akun pengguna
-            berperan Inspector terlebih dahulu.
+            Semua akun Inspector aktif sudah masuk registri, atau belum ada akun Inspector aktif.
+            <a href="{{ route('admin.accounts.create') }}" class="font-semibold underline underline-offset-4">Terbitkan akun Inspector</a>
+            sebelum mendaftarkan profilnya.
         </x-ui.alert>
     @else
         <x-ui.field label="Akun pengguna (peran Inspector)" for="id_user" name="id_user"

@@ -67,7 +67,7 @@
                         @else
                             <x-ui.button size="lg" :href="route('login')">Masuk</x-ui.button>
                         @endauth
-                        <x-ui.button variant="secondary" size="lg" href="#akses">Ajukan verifikasi perusahaan</x-ui.button>
+                        <x-ui.button variant="secondary" size="lg" href="#akses">Cara meminta akun</x-ui.button>
                     </div>
                     <p class="mt-8 text-body-sm text-on-secondary-muted">
                         Non-B3 saja &middot; Setiap order diinspeksi &middot; Bukti transfer diverifikasi Seller
@@ -340,22 +340,26 @@
         <section id="akses" class="mx-auto max-w-7xl scroll-mt-8 px-4 py-16 sm:px-6 lg:px-8 lg:py-24" aria-labelledby="akses-judul">
             <div class="grid items-start gap-10 lg:grid-cols-12">
                 <div class="lg:col-span-7">
-                    <h2 id="akses-judul" class="max-w-lg text-headline-lg font-black">Akun diterbitkan setelah perusahaan Anda terverifikasi</h2>
+                    <h2 id="akses-judul" class="max-w-lg text-headline-lg font-black">Cara bergabung dengan SymbioNusa</h2>
                     <p class="mt-3 max-w-xl text-body-md text-on-surface-muted">
-                        Tidak ada pendaftaran mandiri. Admin/DLH memeriksa legalitas perusahaan terlebih dahulu,
-                        sehingga setiap Seller dan Buyer di papan material adalah perusahaan yang nyata dan dapat ditelusur.
+                        Hubungi Admin/DLH yang mendampingi calon mitra. Siapkan nama lengkap, email yang bisa Anda akses,
+                        dan peran yang dibutuhkan agar Admin dapat menerbitkan akun Anda.
                     </p>
                     @auth
                         <x-ui.button size="lg" :href="route('dashboard')" class="mt-8">Ke dashboard</x-ui.button>
                     @else
-                        <x-ui.button size="lg" :href="route('login')" class="mt-8">Masuk dengan akun terbitan</x-ui.button>
+                        <div class="mt-8 flex flex-wrap items-center gap-4">
+                            <x-ui.button size="lg" :href="route('login')">Masuk</x-ui.button>
+                            <x-ui.button variant="secondary" size="lg" :href="route('password.request')">Minta ulang tautan kata sandi</x-ui.button>
+                        </div>
                     @endauth
                 </div>
                 <ol class="space-y-6 lg:col-span-5">
                     @foreach ([
-                        ['Ajukan verifikasi', 'Sampaikan profil dan legalitas perusahaan kepada Admin/DLH.'],
-                        ['Akun diterbitkan', 'Perusahaan yang lolos menerima akun dengan peran Seller atau Buyer.'],
-                        ['Mulai bertransaksi', 'Pasang listing, kirim RFQ, dan ikuti alur order sampai selesai.'],
+                        ['Minta akun', 'Admin/DLH menerbitkan akun Buyer, Seller, atau Inspector dan mengirim tautan untuk membuat kata sandi.'],
+                        ['Masuk dan lengkapi dokumen', 'Buyer dan Seller membuka Profil Perusahaan, menyetujui Syarat & Ketentuan, dan mengunggah dokumen legalitas.'],
+                        ['Tunggu hasil verifikasi', 'Admin/DLH memeriksa dokumen. Jika ditolak, lihat alasannya di Profil Perusahaan dan perbaiki dokumen yang diminta.'],
+                        ['Mulai bertransaksi', 'Setelah perusahaan terverifikasi, Seller dapat memublikasikan listing dan Buyer dapat memublikasikan kebutuhan atau mengirim RFQ.'],
                     ] as $i => [$title, $desc])
                         <li class="flex gap-4">
                             <span class="flex size-9 shrink-0 items-center justify-center rounded-sm bg-primary-container font-black text-on-primary-container tabular-nums">{{ $i + 1 }}</span>
