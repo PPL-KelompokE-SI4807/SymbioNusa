@@ -26,7 +26,7 @@
                 ← Kembali ke Katalog
             </x-ui.button>
             @if (auth()->user()?->role === 'BUYER')
-                <x-ui.button href="{{ route('rfq.create', ['listing' => $listing->id_listings]) }}" variant="primary">
+                <x-ui.button href="{{ route('rfq.create', ['listing_id' => $listing->id_listings]) }}" variant="primary">
                     Ajukan RFQ / Penawaran
                 </x-ui.button>
             @endif
