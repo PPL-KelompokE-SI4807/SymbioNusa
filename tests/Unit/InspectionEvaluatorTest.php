@@ -178,4 +178,113 @@ class InspectionEvaluatorTest extends TestCase
         $this->assertSame('Target: Cokelat muda', $rows[1]['ambang_label']);
         $this->assertSame('LULUS', $rows[1]['status']);
     }
+
+    public function test_label_kadar_air_bertanda_hubung_memakai_fallback_ambang_po_dan_gagal_bila_melewati_batas(): void
+    {
+        $category = new Category([
+            'nama' => 'Serbuk Kayu',
+            'spec_schema' => [
+                ['nama' => 'Kadar-Air', 'tipe' => 'number', 'satuan' => '%', 'wajib' => true],
+            ],
+        ]);
+
+        $listing = new Listing(['spesifikasi' => []]);
+        $listing->setRelation('category', $category);
+
+        $contract = new RfqContract;
+        $contract->setRelation('listing', $listing);
+
+        $po = new PurchaseOrder([
+            'kadar_air_maks_persen' => '5.00',
+            'toleransi_kadar_air_poin' => '1.00',
+        ]);
+        $po->setRelation('rfqContract', $contract);
+
+        $result = new InspectionResult([
+            'parameter_uji' => [
+                'items' => [
+                    ['key' => 'kadar_air', 'nilai' => '6.5', 'sumber_bukti' => 'LAB'],
+                ],
+            ],
+            'sumber_bukti' => InspectionEvidenceSource::LAB,
+            'status' => InspectionResultStatus::DRAF,
+        ]);
+
+        $inspection = new Inspection([
+            'mode_verifikasi' => Inspection::MODE_DESK,
+        ]);
+        $inspection->setRelation('purchaseOrder', $po);
+        $inspection->setRelation('result', $result);
+
+        $rows = $this->evaluator->buildParameterRows($inspection);
+
+        $this->assertCount(1, $rows);
+        $this->assertSame('kadar_air', $rows[0]['key']);
+        $this->assertSame(0.0, $rows[0]['min']);
+        $this->assertSame(6.0, $rows[0]['maks']);
+        $this->assertSame('GAGAL', $rows[0]['status']);
+        $this->assertSame('Tidak lolos', $rows[0]['status_label']);
+
+        // Pastikan maks eksplisit pada skema tetap diprioritaskan di atas ambang snapshot PO
+        $categoryExplicit = new Category([
+            'nama' => 'Serbuk Kayu Ketat',
+            'spec_schema' => [
+                ['nama' => 'Kadar-Air', 'tipe' => 'number', 'satuan' => '%', 'wajib' => true, 'maks' => 4.0],
+            ],
+        ]);
+        $listing->setRelation('category', $categoryExplicit);
+
+        $explicitRows = $this->evaluator->buildParameterRows($inspection);
+        $this->assertCount(1, $explicitRows);
+        $this->assertSame(4.0, $explicitRows[0]['maks']);
+        $this->assertSame('GAGAL', $explicitRows[0]['status']);
+    }
+
+    public function test_skema_kategori_dengan_entri_non_array_dilewati_tanpa_type_error(): void
+    {
+        // 1. Skema campuran entri null/non-array dan entri valid
+        $categoryMixed = new Category([
+            'nama' => 'Kategori Legacy Campuran',
+            'spec_schema' => [
+                null,
+                'entri-tidak-valid',
+                ['nama' => 'Warna', 'tipe' => 'text', 'satuan' => '', 'wajib' => true],
+            ],
+        ]);
+
+        $listing = new Listing(['spesifikasi' => ['Warna' => 'Putih']]);
+        $listing->setRelation('category', $categoryMixed);
+
+        $contract = new RfqContract;
+        $contract->setRelation('listing', $listing);
+
+        $po = new PurchaseOrder([
+            'kadar_air_maks_persen' => null,
+            'toleransi_kadar_air_poin' => null,
+        ]);
+        $po->setRelation('rfqContract', $contract);
+
+        $inspection = new Inspection(['mode_verifikasi' => Inspection::MODE_DESK]);
+        $inspection->setRelation('purchaseOrder', $po);
+        $inspection->setRelation('result', null);
+
+        $mixedRows = $this->evaluator->buildParameterRows($inspection);
+
+        $this->assertCount(1, $mixedRows);
+        $this->assertSame('warna', $mixedRows[0]['key']);
+        $this->assertSame('Warna', $mixedRows[0]['nama']);
+
+        // 2. Skema yang seluruh entrinya non-array harus jatuh ke parameter fallback
+        $categoryAllInvalid = new Category([
+            'nama' => 'Kategori Legacy Kosong',
+            'spec_schema' => [null, 'rusak', 123],
+        ]);
+        $listing->setRelation('category', $categoryAllInvalid);
+
+        $fallbackRows = $this->evaluator->buildParameterRows($inspection);
+
+        $this->assertCount(1, $fallbackRows);
+        $this->assertSame('kesesuaian_spesifikasi', $fallbackRows[0]['key']);
+        $this->assertSame('Kesesuaian Spesifikasi Material', $fallbackRows[0]['nama']);
+    }
 }

@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 class InspectionParameterSchema
 {
     /**
-     * @param  array<int, array<string, mixed>>|null  $specSchema
+     * @param  array<int, mixed>|null  $specSchema
      * @return list<array{
      *     key: string,
      *     nama: string,
@@ -32,6 +32,10 @@ class InspectionParameterSchema
         $hasMoistureParam = false;
 
         foreach ($specSchema ?? [] as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
             $normalized = $this->normalizeSchemaItem($item, $maxMoisture);
             if ($normalized === null) {
                 continue;
@@ -149,7 +153,7 @@ class InspectionParameterSchema
         $min = isset($item['min']) && is_numeric($item['min']) ? (float) $item['min'] : null;
         $maks = isset($item['maks']) && is_numeric($item['maks']) ? (float) $item['maks'] : null;
 
-        if (str_contains(mb_strtolower($nama), 'kadar air')) {
+        if ($this->isMoistureParameterKey($key)) {
             $key = 'kadar_air';
             $min ??= 0.0;
             $maks ??= $maxMoisture;
@@ -167,6 +171,11 @@ class InspectionParameterSchema
             'min' => $min,
             'maks' => $maks,
         ];
+    }
+
+    private function isMoistureParameterKey(string $key): bool
+    {
+        return str_contains($key, 'kadar_air');
     }
 
     /**
