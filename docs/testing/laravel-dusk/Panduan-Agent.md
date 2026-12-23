@@ -46,6 +46,6 @@ Deteksi paket Dusk dibatasi ke APP_ENV `dusk-pilot`. Gunakan `composer install -
 
 ## Handoff per anggota
 
-Salin prompt 10.12 dari berkas PANDUAN_AGENT_ANGGOTA.md yang dibagikan PM. Isi nama dan satu atau beberapa nomor PBI. Agent mencari sendiri key Jira, ID kasus, status fitur dan dependensinya dari dokumen modul. Setelah pilot lulus, agent memilih serta mengerjakan alur utama dan kasus negatif prioritas. Jika satu kasus terblokir, agent mencatat alasannya dan melanjutkan kasus lain yang siap dalam PBI tersebut.
+Salin prompt 10.12 dari berkas PANDUAN_AGENT_ANGGOTA.md yang dibagikan PM. Isi nama dan satu atau beberapa nomor PBI. Agent mencari sendiri key Jira, ID kasus, status fitur dan dependensinya dari dokumen modul. Setelah pilot lulus, agent mengerjakan satu alur utama dan satu kasus negatif berisiko untuk memvalidasi setup dan fixture. Agent lalu melanjutkan seluruh ID P0, P1, dan P2 yang siap sesuai metode di katalog, dengan memakai kembali tes yang setara dan mencatat buktinya. Jika satu kasus terblokir, agent mencatat alasannya dan melanjutkan ID lain yang siap. PBI tuntas setelah seluruh ID dalam cakupan lulus dengan bukti.
 
 Sebelum panduan dibagikan ke semua anggota, jalankan ulang di satu laptop anggota. Periksa apakah instalasi driver, lokasi biner MySQL, perintah build dan pembacaan hasil dapat diikuti tanpa bantuan lisan. Rancangan GitHub Actions masih di [Teknis.md](Teknis.md).

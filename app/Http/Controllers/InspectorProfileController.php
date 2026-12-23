@@ -20,6 +20,8 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -45,6 +47,28 @@ class InspectorProfileController extends Controller
         $this->authorize('viewAny', InspectorProfile::class);
 
         $today = InspectorProfile::today();
+        $inspectors = $this->inspectorsForIndex($request, $today);
+        $stats = $this->indexStats($today);
+
+        $categories = Category::orderBy('nama')->get(['id_categories', 'nama', 'status', 'is_b3_prohibited']);
+        $filterCategories = $categories->where('status', 'AKTIF')->where('is_b3_prohibited', false)->values();
+
+        return view('inspectors.index', [
+            'inspectors' => $inspectors,
+            'stats' => $stats,
+            'categories' => $categories,
+            'filterCategories' => $filterCategories,
+            'provinces' => Wilayah::PROVINSI,
+            'statuses' => InspectorStatus::cases(),
+            'today' => $today,
+        ]);
+    }
+
+    /**
+     * @return LengthAwarePaginator<int, InspectorProfile>
+     */
+    private function inspectorsForIndex(Request $request, Carbon $today): LengthAwarePaginator
+    {
         $query = InspectorProfile::query()->with('user');
 
         if ($search = trim((string) $request->input('q'))) {
@@ -68,31 +92,24 @@ class InspectorProfileController extends Controller
             $query->withStatus($status, $today);
         }
 
-        $inspectors = $query
+        return $query
             ->orderByRaw('CASE WHEN status_aktif = 1 AND berlaku_sampai >= ? THEN 0 ELSE 1 END', [$today->toDateString()])
             ->orderBy('berlaku_sampai')
             ->paginate(15)
             ->withQueryString();
+    }
 
-        $stats = [
+    /**
+     * @return array<string, int>
+     */
+    private function indexStats(Carbon $today): array
+    {
+        return [
             'total' => InspectorProfile::count(),
             'aktif' => InspectorProfile::query()->withStatus(InspectorStatus::AKTIF, $today)->count(),
             'segera_berakhir' => InspectorProfile::query()->withStatus(InspectorStatus::SEGERA_BERAKHIR, $today)->count(),
             'nonaktif' => InspectorProfile::query()->withStatus(InspectorStatus::NONAKTIF, $today)->count(),
         ];
-
-        $categories = Category::orderBy('nama')->get(['id_categories', 'nama', 'status', 'is_b3_prohibited']);
-        $filterCategories = $categories->where('status', 'AKTIF')->where('is_b3_prohibited', false)->values();
-
-        return view('inspectors.index', [
-            'inspectors' => $inspectors,
-            'stats' => $stats,
-            'categories' => $categories,
-            'filterCategories' => $filterCategories,
-            'provinces' => Wilayah::PROVINSI,
-            'statuses' => InspectorStatus::cases(),
-            'today' => $today,
-        ]);
     }
 
     public function create(): View

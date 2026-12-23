@@ -118,10 +118,8 @@ class CategoryService
     protected function normalizeCategoryData(array $data, ?int $currentCategoryId = null): array
     {
         // Cegah self-referencing hierarchy
-        if (isset($data['categories_id_categories']) && $currentCategoryId !== null) {
-            if ((int) $data['categories_id_categories'] === $currentCategoryId) {
-                $data['categories_id_categories'] = null;
-            }
+        if (isset($data['categories_id_categories']) && (int) $data['categories_id_categories'] === $currentCategoryId) {
+            $data['categories_id_categories'] = null;
         }
 
         // Pastikan format spec_schema tersimpan sebagai array/JSON valid

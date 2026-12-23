@@ -10,6 +10,7 @@ use App\Models\RfqContract;
 use App\Models\RfqOffer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -59,6 +60,19 @@ class RfqTest extends TestCase
         $responseCreate = $this->actingAs($this->buyer)->get(route('rfq.create'));
         $responseCreate->assertOk();
         $responseCreate->assertSee('Ajukan RFQ Baru');
+    }
+
+    public function test_tautan_rfq_dari_katalog_memilih_listing_yang_dibuka(): void
+    {
+        $formUrl = route('rfq.create', ['listing_id' => $this->listing->id_listings]);
+
+        $this->actingAs($this->buyer)->get(route('catalog.show', $this->listing))
+            ->assertOk()
+            ->assertSee('href="'.$formUrl.'"', false);
+
+        $this->get($formUrl)->assertOk()->assertViewHas('selectedListing', function ($listing): bool {
+            return $listing instanceof Listing && $listing->is($this->listing);
+        });
     }
 
     public function test_filter_pencarian_dapat_menemukan_no_rfq_berformat_dan_material(): void
@@ -116,6 +130,10 @@ class RfqTest extends TestCase
             'harga_per_kg' => 3200.00,
             'urutan' => 1,
         ]);
+        $notification = DB::table('notifications')->where('jenis', 'rfq.diajukan')
+            ->where('payload->id_rfq_contract', $rfq->id_rfq_contract);
+
+        $this->assertSame([$this->seller->id_user], $notification->pluck('users_id_user')->all());
     }
 
     public function test_pengajuan_rfq_ditolak_jika_volume_melebihi_stok(): void

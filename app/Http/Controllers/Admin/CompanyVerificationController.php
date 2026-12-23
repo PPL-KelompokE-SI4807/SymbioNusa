@@ -85,7 +85,7 @@ class CompanyVerificationController extends Controller
             'alasan_penolakan' => ['required', 'string', 'max:500'],
         ]);
 
-        $company->update(['status_verifikasi' => Company::STATUS_REJECTED]);
+        $this->verification->reject($company, $request->user(), $validated['alasan_penolakan'], $request->ip());
 
         return redirect()
             ->route('admin.companies.index')

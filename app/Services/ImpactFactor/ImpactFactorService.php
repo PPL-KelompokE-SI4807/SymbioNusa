@@ -87,17 +87,13 @@ class ImpactFactorService
             return ['berlaku_dari' => 'Versi hanya bisa diaktifkan mulai tanggal berlaku.'];
         }
 
-        if (in_array(null, $target->only([
-            'ef_buang', 'ef_virgin', 'ef_proses', 'ef_trans', 'substitution_rate', 'harga_virgin_ref', 'biaya_buang_ref',
-        ]), true)) {
-            return ['versi' => 'Parameter versi belum lengkap. Buat versi baru dengan parameter lengkap.'];
-        }
-
-        if ($active !== null && $active->versi > $target->versi) {
-            return ['versi' => 'Versi yang lebih baru sudah aktif untuk kategori ini.'];
-        }
-
-        return [];
+        return match (true) {
+            in_array(null, $target->only([
+                'ef_buang', 'ef_virgin', 'ef_proses', 'ef_trans', 'substitution_rate', 'harga_virgin_ref', 'biaya_buang_ref',
+            ]), true) => ['versi' => 'Parameter versi belum lengkap. Buat versi baru dengan parameter lengkap.'],
+            $active !== null && $active->versi > $target->versi => ['versi' => 'Versi yang lebih baru sudah aktif untuk kategori ini.'],
+            default => [],
+        };
     }
 
     private function lockEligibleCategory(int|string $categoryId): Category

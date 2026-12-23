@@ -20,6 +20,7 @@
                 ['label' => 'Dashboard', 'icon' => 'grid', 'route' => 'dashboard'],
             ],
             'MASTER DATA' => [
+                ['label' => 'Penerbitan Akun', 'icon' => 'mail', 'route' => 'admin.accounts.create', 'active' => 'admin.accounts.*'],
                 ['label' => 'Registri Inspector', 'icon' => 'shield', 'route' => 'admin.inspectors.index', 'active' => 'admin.inspectors.*'],
                 ['label' => 'Kategori Material', 'icon' => 'layers', 'route' => 'admin.categories.index', 'active' => 'admin.categories.*'],
                 ['label' => 'Parameter Dampak', 'icon' => 'leaf', 'route' => 'admin.impact-factors.index', 'active' => 'admin.impact-factors.*'],

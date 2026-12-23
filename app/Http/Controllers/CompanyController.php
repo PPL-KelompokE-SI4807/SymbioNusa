@@ -22,7 +22,9 @@ class CompanyController extends Controller
         $missingDocuments = $company ? $verification->missingRequiredDocuments($company) : [];
         $partnerScore = $company ? $scores->forCompany($company->id_company) : null;
 
-        return view('companies.edit', compact('user', 'company', 'documentTypes', 'missingDocuments', 'partnerScore'));
+        $rejectionReason = $verification->rejectionReason($company);
+
+        return view('companies.edit', compact('user', 'company', 'documentTypes', 'missingDocuments', 'partnerScore', 'rejectionReason'));
     }
 
     public function update(UpdateCompanyProfileRequest $request): RedirectResponse

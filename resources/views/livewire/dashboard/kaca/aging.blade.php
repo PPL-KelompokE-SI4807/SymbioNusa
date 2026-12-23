@@ -12,7 +12,7 @@
         <span class="text-[13px] font-semibold text-meta">belum dibayar</span>
     </p>
 
-    <div class="mt-3 flex h-4 gap-1" role="img" aria-label="Pembagian tagihan per umur">
+    <div class="mt-3 flex h-4 gap-1" aria-hidden="true">
         @foreach ($a['buckets'] as $i => $b)
             @if ($b['amount'] > 0)
                 <span class="relative h-full rounded-[5px] transition-opacity {{ $i === 1 ? 'hatch-bg' : '' }}"

@@ -102,7 +102,7 @@ class InspectorRegistryTest extends TestCase
     public function test_filter_status_keahlian_dan_wilayah(): void
     {
         $plastikBanten = InspectorProfile::factory()->withExpertise([$this->plastik->id_categories])->create(['wilayah_tugas' => 'Banten']);
-        $tekstilBali = InspectorProfile::factory()->withExpertise([$this->tekstil->id_categories])->create(['wilayah_tugas' => 'Bali']);
+        $tekstilAceh = InspectorProfile::factory()->withExpertise([$this->tekstil->id_categories])->create(['wilayah_tugas' => 'Aceh']);
         $expired = InspectorProfile::factory()->expired()->withExpertise([$this->plastik->id_categories])->create(['wilayah_tugas' => 'Banten']);
 
         $ids = fn ($response) => collect($response->viewData('inspectors')->items())->pluck('id_inspector')->all();
@@ -110,14 +110,14 @@ class InspectorRegistryTest extends TestCase
         $byExpertise = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['keahlian' => $this->plastik->id_categories]));
         $this->assertEqualsCanonicalizing([$plastikBanten->id_inspector, $expired->id_inspector], $ids($byExpertise));
 
-        $byRegion = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['wilayah' => 'Bali']));
-        $this->assertSame([$tekstilBali->id_inspector], $ids($byRegion));
+        $byRegion = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['wilayah' => 'Aceh']));
+        $this->assertSame([$tekstilAceh->id_inspector], $ids($byRegion));
 
         $byStatus = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['status' => 'NONAKTIF', 'wilayah' => 'Banten']));
         $this->assertSame([$expired->id_inspector], $ids($byStatus));
 
-        $bySearch = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['q' => $tekstilBali->no_sertifikat]));
-        $this->assertSame([$tekstilBali->id_inspector], $ids($bySearch));
+        $bySearch = $this->actingAs($this->admin)->get(route('admin.inspectors.index', ['q' => $tekstilAceh->no_sertifikat]));
+        $this->assertSame([$tekstilAceh->id_inspector], $ids($bySearch));
     }
 
     // ---- Daftarkan -------------------------------------------------------
@@ -283,17 +283,20 @@ class InspectorRegistryTest extends TestCase
 
     // ---- Otomatis nonaktif & aturan status -------------------------------
 
-    public function test_perintah_terjadwal_menonaktifkan_sertifikat_kedaluwarsa(): void
+    public function test_dsk_pbi01_055_perintah_terjadwal_menonaktifkan_sertifikat_kedaluwarsa(): void
     {
         $expired = InspectorProfile::factory()->expired()->create();
         $endsToday = InspectorProfile::factory()->create(['berlaku_sampai' => InspectorProfile::today()->toDateString()]);
         $valid = InspectorProfile::factory()->create();
 
         $this->artisan('inspector:nonaktifkan-kedaluwarsa')->assertSuccessful();
+        $this->artisan('inspector:nonaktifkan-kedaluwarsa')->assertSuccessful();
 
         $this->assertFalse($expired->fresh()->status_aktif);
         $this->assertTrue($endsToday->fresh()->status_aktif, 'Sertifikat masih berlaku sampai akhir hari ini.');
         $this->assertTrue($valid->fresh()->status_aktif);
+        $this->assertFalse(InspectorProfile::assignable()->whereKey($expired->getKey())->exists());
+        $this->assertTrue(InspectorProfile::assignable()->whereKey($valid->getKey())->exists());
         $this->assertDatabaseHas('audit_logs', ['aksi' => 'INSPECTOR_KEDALUWARSA', 'auditable_id' => $expired->id_inspector, 'users_id_user' => null]);
     }
 

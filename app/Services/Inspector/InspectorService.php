@@ -40,7 +40,7 @@ class InspectorService
                 'status_aktif' => 1,
             ]);
 
-            $this->audit('INSPECTOR_DIDAFTARKAN', $profile, null, $this->snapshot($profile), $actor, $ip);
+            $this->audit('INSPECTOR_DIDAFTARKAN', $profile, null, $this->snapshot($profile), new InspectorAuditContext($actor, $ip));
 
             return $profile;
         });
@@ -53,23 +53,11 @@ class InspectorService
      */
     public function update(InspectorProfile $profile, array $data, ?UploadedFile $certificate, User $actor, ?string $ip = null): InspectorProfile
     {
-        return $this->withStoredFile($certificate, function (?string $path) use ($profile, $data, $actor, $ip) {
-            $before = $this->snapshot($profile);
-
-            $profile->fill([
-                'bidang_keahlian' => $this->normalizeIds($data['bidang_keahlian']),
-                'wilayah_tugas' => $data['wilayah_tugas'],
-                'no_sertifikat' => trim($data['no_sertifikat']),
-            ]);
-            if ($path !== null) {
-                $profile->sertifikat_url = $path;
-            }
-            $profile->save();
-
-            $this->audit('INSPECTOR_DIUBAH', $profile, $before, $this->snapshot($profile), $actor, $ip);
-
-            return $profile;
-        });
+        return $this->saveProfileChanges($profile, [
+            'bidang_keahlian' => $this->normalizeIds($data['bidang_keahlian']),
+            'wilayah_tugas' => $data['wilayah_tugas'],
+            'no_sertifikat' => trim($data['no_sertifikat']),
+        ], $certificate, new InspectorAuditContext($actor, $ip), 'INSPECTOR_DIUBAH');
     }
 
     /**
@@ -79,20 +67,28 @@ class InspectorService
      */
     public function renew(InspectorProfile $profile, array $data, ?UploadedFile $certificate, User $actor, ?string $ip = null): InspectorProfile
     {
-        return $this->withStoredFile($certificate, function (?string $path) use ($profile, $data, $actor, $ip) {
+        return $this->saveProfileChanges($profile, [
+            'berlaku_sampai' => $data['berlaku_sampai'],
+            'no_sertifikat' => trim($data['no_sertifikat']),
+            'status_aktif' => 1,
+        ], $certificate, new InspectorAuditContext($actor, $ip), 'INSPECTOR_DIPERPANJANG');
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function saveProfileChanges(InspectorProfile $profile, array $attributes, ?UploadedFile $certificate, InspectorAuditContext $auditContext, string $action): InspectorProfile
+    {
+        return $this->withStoredFile($certificate, function (?string $path) use ($profile, $attributes, $auditContext, $action) {
             $before = $this->snapshot($profile);
 
-            $profile->fill([
-                'berlaku_sampai' => $data['berlaku_sampai'],
-                'no_sertifikat' => trim($data['no_sertifikat']),
-                'status_aktif' => 1,
-            ]);
+            $profile->fill($attributes);
             if ($path !== null) {
                 $profile->sertifikat_url = $path;
             }
             $profile->save();
 
-            $this->audit('INSPECTOR_DIPERPANJANG', $profile, $before, $this->snapshot($profile), $actor, $ip);
+            $this->audit($action, $profile, $before, $this->snapshot($profile), $auditContext);
 
             return $profile;
         });
@@ -109,7 +105,7 @@ class InspectorService
             $profile->status_aktif = false;
             $profile->save();
 
-            $this->audit('INSPECTOR_DIKELUARKAN', $profile, $before, $this->snapshot($profile) + ['alasan' => trim($reason)], $actor, $ip);
+            $this->audit('INSPECTOR_DIKELUARKAN', $profile, $before, $this->snapshot($profile) + ['alasan' => trim($reason)], new InspectorAuditContext($actor, $ip));
 
             return $profile;
         });
@@ -127,7 +123,7 @@ class InspectorService
             $profile->sertifikat_url = $path;
             $profile->save();
 
-            $this->audit('INSPECTOR_UNGGAH_SERTIFIKAT', $profile, $before, $this->snapshot($profile), $actor, $ip);
+            $this->audit('INSPECTOR_UNGGAH_SERTIFIKAT', $profile, $before, $this->snapshot($profile), new InspectorAuditContext($actor, $ip));
 
             return $profile;
         });
@@ -153,7 +149,7 @@ class InspectorService
                     $profile->status_aktif = false;
                     $profile->save();
 
-                    $this->audit('INSPECTOR_KEDALUWARSA', $profile, $before, $this->snapshot($profile), null, null);
+                    $this->audit('INSPECTOR_KEDALUWARSA', $profile, $before, $this->snapshot($profile), null);
                 });
                 $count++;
             });
@@ -174,7 +170,7 @@ class InspectorService
         $path = $file?->store(self::CERTIFICATE_DIR, self::DISK);
 
         if ($file !== null && $path === false) {
-            throw new \RuntimeException('Berkas sertifikat gagal disimpan.');
+            throw new InspectorCertificateStorageException('Berkas sertifikat gagal disimpan.');
         }
 
         try {
@@ -218,17 +214,17 @@ class InspectorService
      * @param  array<string, mixed>|null  $before
      * @param  array<string, mixed>|null  $after
      */
-    private function audit(string $action, InspectorProfile $profile, ?array $before, ?array $after, ?User $actor, ?string $ip): void
+    private function audit(string $action, InspectorProfile $profile, ?array $before, ?array $after, ?InspectorAuditContext $context): void
     {
         DB::table('audit_logs')->insert([
             'waktu' => Carbon::now(),
-            'users_id_user' => $actor?->id_user,
+            'users_id_user' => $context?->actor->id_user,
             'aksi' => $action,
             'auditable_type' => 'inspector_profiles',
             'auditable_id' => $profile->id_inspector,
             'nilai_lama' => $before === null ? null : json_encode($before),
             'nilai_baru' => $after === null ? null : json_encode($after),
-            'ip_address' => $ip,
+            'ip_address' => $context?->ip,
         ]);
     }
 }

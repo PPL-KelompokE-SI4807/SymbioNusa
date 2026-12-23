@@ -324,50 +324,10 @@ class DisputeService
                 ->lockForUpdate()
                 ->findOrFail($locked->purchase_orders_id_purchase_order);
 
-            if ($actor->activeRole() !== 'ADMIN') {
-                throw ValidationException::withMessages([
-                    'keputusan' => 'Hanya Admin yang dapat menetapkan putusan sengketa.',
-                ]);
-            }
-
-            if (! $locked->isActive()) {
-                throw ValidationException::withMessages([
-                    'keputusan' => 'Tiket sengketa ini sudah memiliki status akhir.',
-                ]);
-            }
-
             $decision = (string) $data['keputusan'];
-            if ($decision === self::DECISION_REPLACEMENT) {
-                throw ValidationException::withMessages([
-                    'keputusan' => 'Opsi Penggantian barang belum tersedia sementara karena alur pengiriman pengganti masih menunggu keputusan tim.',
-                ]);
-            }
+            $receipt = $this->validateResolveContext($locked, $order, $actor, $decision);
 
-            if (! in_array($decision, self::ACTIVE_DECISIONS, true)) {
-                throw ValidationException::withMessages([
-                    'keputusan' => 'Jenis putusan tidak valid.',
-                ]);
-            }
-
-            if ($decision === self::DECISION_CANCELLATION && $order->status === OrderStatus::SELESAI) {
-                throw ValidationException::withMessages([
-                    'keputusan' => 'Order yang sudah Selesai tidak dapat dibatalkan; pilih Penyesuaian harga.',
-                ]);
-            }
-
-            $receipt = null;
-            if ($decision === self::DECISION_ADJUSTMENT) {
-                $receipt = $this->latestReceipt($order);
-                if ($receipt === null || $receipt->waktu === null) {
-                    throw ValidationException::withMessages([
-                        'keputusan' => 'Putusan Penyesuaian harga memerlukan catatan penerimaan barang yang sah.',
-                    ]);
-                }
-            }
-
-            $nominal = isset($data['nilai_penyesuaian_rp']) && $data['nilai_penyesuaian_rp'] !== ''
-                ? round((float) $data['nilai_penyesuaian_rp'], 2)
-                : null;
+            $nominal = $this->parseAdjustmentNominal($data);
             $reason = trim((string) $data['dasar_putusan']);
             $decisionLabel = self::DECISION_LABELS[$decision];
             $amountSuffix = $nominal !== null ? ' ('.Format::rupiah($nominal).')' : '';
@@ -380,40 +340,9 @@ class DisputeService
             ]);
 
             if ($decision === self::DECISION_CANCELLATION) {
-                $listingId = $order->rfqContract?->listings_id_listings;
-                if ($listingId) {
-                    $listing = Listing::query()->where('id_listings', $listingId)->lockForUpdate()->first();
-                    if ($listing) {
-                        $listing->stok_kg = round((float) $listing->stok_kg + (float) $order->volume_kg, 2);
-                        $listing->save();
-                    }
-                }
-
-                if ($order->status === OrderStatus::SENGKETA) {
-                    OrderStateMachine::transition(
-                        $order,
-                        OrderStatus::DIBATALKAN,
-                        $actor,
-                        "Putusan sengketa {$locked->formattedNumber()}: Pembatalan transaksi. Stok ".Format::kg($order->volume_kg).' dikembalikan.'
-                    );
-                }
+                $this->applyCancellationDecision($locked, $order, $actor);
             } else {
-                if ($order->status === OrderStatus::SENGKETA) {
-                    OrderStateMachine::transition(
-                        $order,
-                        OrderStatus::SELESAI,
-                        $actor,
-                        "Putusan sengketa {$locked->formattedNumber()}: {$decisionLabel}{$amountSuffix}."
-                    );
-                }
-
-                $receiptUpdates = ['status_penyesuaian' => AdjustmentStatus::SELESAI];
-                if ($nominal !== null) {
-                    $receiptUpdates['nilai_penyesuaian_rp'] = $nominal;
-                }
-                $receipt->update($receiptUpdates);
-
-                // Pencatatan impact_logs dipicu otomatis oleh PurchaseOrderImpactObserver saat PO berubah ke SELESAI.
+                $this->applyAdjustmentDecision($locked, $order, $actor, $receipt, $decisionLabel, $amountSuffix, $nominal);
             }
 
             $this->recordAudit('dispute.resolved', $locked, ['status' => $previousStatus], [
@@ -425,16 +354,147 @@ class DisputeService
                 'actor_nama' => $actor->nama,
             ], $actor, $ip);
 
-            $payload = [
-                'id_purchase_order' => $order->id_purchase_order,
-                'id_dispute' => $locked->id_dispute,
-                'keputusan' => $decision,
-            ];
-            $this->notifyCompany((int) $order->companies_id_buyer, 'DISPUTE_RESOLVED', $payload);
-            $this->notifyCompany((int) $order->companies_id_seller, 'DISPUTE_RESOLVED', $payload);
+            $this->notifyDisputeResolved($order, $locked, $decision);
 
             return $locked->fresh(['purchaseOrder', 'company']) ?? $locked;
         });
+    }
+
+    /** Validasi hak Admin, status tiket/order, dan keberadaan penerimaan sah sebelum putusan disimpan. */
+    private function validateResolveContext(
+        Dispute $locked,
+        PurchaseOrder $order,
+        User $actor,
+        string $decision,
+    ): ?GoodsReceipt {
+        if ($actor->activeRole() !== 'ADMIN') {
+            throw ValidationException::withMessages([
+                'keputusan' => 'Hanya Admin yang dapat menetapkan putusan sengketa.',
+            ]);
+        }
+
+        if (! $locked->isActive()) {
+            throw ValidationException::withMessages([
+                'keputusan' => 'Tiket sengketa ini sudah memiliki status akhir.',
+            ]);
+        }
+
+        if ($decision === self::DECISION_REPLACEMENT) {
+            throw ValidationException::withMessages([
+                'keputusan' => 'Opsi Penggantian barang belum tersedia sementara karena alur pengiriman pengganti masih menunggu keputusan tim.',
+            ]);
+        }
+
+        if (! in_array($decision, self::ACTIVE_DECISIONS, true)) {
+            throw ValidationException::withMessages([
+                'keputusan' => 'Jenis putusan tidak valid.',
+            ]);
+        }
+
+        if ($decision === self::DECISION_CANCELLATION && $order->status === OrderStatus::SELESAI) {
+            throw ValidationException::withMessages([
+                'keputusan' => 'Order yang sudah Selesai tidak dapat dibatalkan; pilih Penyesuaian harga.',
+            ]);
+        }
+
+        if ($decision !== self::DECISION_ADJUSTMENT) {
+            return null;
+        }
+
+        $receipt = $this->latestReceipt($order);
+        if ($receipt === null || $receipt->waktu === null) {
+            throw ValidationException::withMessages([
+                'keputusan' => 'Putusan Penyesuaian harga memerlukan catatan penerimaan barang yang sah.',
+            ]);
+        }
+
+        return $receipt;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function parseAdjustmentNominal(array $data): ?float
+    {
+        if (! isset($data['nilai_penyesuaian_rp']) || $data['nilai_penyesuaian_rp'] === '') {
+            return null;
+        }
+
+        return round((float) $data['nilai_penyesuaian_rp'], 2);
+    }
+
+    /** Batalkan transaksi dan kembalikan stok listing terkunci. */
+    private function applyCancellationDecision(Dispute $locked, PurchaseOrder $order, User $actor): void
+    {
+        $this->restoreOrderStock($order);
+
+        if ($order->status !== OrderStatus::SENGKETA) {
+            return;
+        }
+
+        OrderStateMachine::transition(
+            $order,
+            OrderStatus::DIBATALKAN,
+            $actor,
+            "Putusan sengketa {$locked->formattedNumber()}: Pembatalan transaksi. Stok ".Format::kg($order->volume_kg).' dikembalikan.'
+        );
+    }
+
+    /** Pulihkan stok listing ketika sengketa berujung pembatalan PO. */
+    private function restoreOrderStock(PurchaseOrder $order): void
+    {
+        $listingId = $order->rfqContract?->listings_id_listings;
+        if (! $listingId) {
+            return;
+        }
+
+        $listing = Listing::query()->where('id_listings', $listingId)->lockForUpdate()->first();
+        if (! $listing) {
+            return;
+        }
+
+        $listing->stok_kg = round((float) $listing->stok_kg + (float) $order->volume_kg, 2);
+        $listing->save();
+    }
+
+    /** Selesaikan PO (jika masih SENGKETA) dan simpan nota penyesuaian pada penerimaan sah. */
+    private function applyAdjustmentDecision(
+        Dispute $locked,
+        PurchaseOrder $order,
+        User $actor,
+        ?GoodsReceipt $receipt,
+        string $decisionLabel,
+        string $amountSuffix,
+        ?float $nominal,
+    ): void {
+        if ($order->status === OrderStatus::SENGKETA) {
+            OrderStateMachine::transition(
+                $order,
+                OrderStatus::SELESAI,
+                $actor,
+                "Putusan sengketa {$locked->formattedNumber()}: {$decisionLabel}{$amountSuffix}."
+            );
+        }
+
+        if ($receipt !== null) {
+            $receiptUpdates = ['status_penyesuaian' => AdjustmentStatus::SELESAI];
+            if ($nominal !== null) {
+                $receiptUpdates['nilai_penyesuaian_rp'] = $nominal;
+            }
+            $receipt->update($receiptUpdates);
+        }
+
+        // Pencatatan impact_logs dipicu otomatis oleh PurchaseOrderImpactObserver saat PO berubah ke SELESAI.
+    }
+
+    /** Kirim notifikasi hasil putusan ke kedua perusahaan yang bertransaksi. */
+    private function notifyDisputeResolved(PurchaseOrder $order, Dispute $locked, string $decision): void
+    {
+        $payload = [
+            'id_purchase_order' => $order->id_purchase_order,
+            'id_dispute' => $locked->id_dispute,
+            'keputusan' => $decision,
+        ];
+        $this->notifyCompany((int) $order->companies_id_buyer, 'DISPUTE_RESOLVED', $payload);
+        $this->notifyCompany((int) $order->companies_id_seller, 'DISPUTE_RESOLVED', $payload);
     }
 
     /**

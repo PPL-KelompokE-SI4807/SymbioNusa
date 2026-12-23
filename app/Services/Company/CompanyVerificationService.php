@@ -4,6 +4,7 @@ namespace App\Services\Company;
 
 use App\Models\Company;
 use App\Models\CompanyDocument;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
  */
 class CompanyVerificationService
 {
+    private const REJECTED_ACTION = 'VERIFIKASI_PERUSAHAAN_DITOLAK';
+
     public const TIMEZONE = 'Asia/Jakarta';
 
     /**
@@ -28,6 +31,42 @@ class CompanyVerificationService
         'SURAT_NON_B3' => 'Surat Pernyataan Non-B3',
         'DOKUMEN_PEMANFAATAN' => 'Dokumen Kegiatan Pemanfaatan',
     ];
+
+    public function reject(Company $company, User $actor, string $reason, ?string $ip): void
+    {
+        DB::transaction(function () use ($company, $actor, $reason, $ip): void {
+            $company = Company::query()->lockForUpdate()->findOrFail($company->id_company);
+            $previousStatus = $company->status_verifikasi;
+            $company->update(['status_verifikasi' => Company::STATUS_REJECTED]);
+
+            DB::table('audit_logs')->insert([
+                'waktu' => now(),
+                'users_id_user' => $actor->id_user,
+                'aksi' => self::REJECTED_ACTION,
+                'auditable_type' => 'companies',
+                'auditable_id' => $company->id_company,
+                'nilai_lama' => json_encode(['status_verifikasi' => $previousStatus]),
+                'nilai_baru' => json_encode(['status_verifikasi' => Company::STATUS_REJECTED, 'alasan' => $reason]),
+                'ip_address' => $ip,
+            ]);
+        });
+    }
+
+    public function rejectionReason(?Company $company): ?string
+    {
+        if ($company?->status_verifikasi !== Company::STATUS_REJECTED) {
+            return null;
+        }
+
+        $snapshot = DB::table('audit_logs')
+            ->where('auditable_type', 'companies')
+            ->where('auditable_id', $company->id_company)
+            ->where('aksi', self::REJECTED_ACTION)
+            ->latest('id_audit_log')
+            ->value('nilai_baru');
+
+        return is_string($snapshot) ? (json_decode($snapshot, true)['alasan'] ?? null) : null;
+    }
 
     /**
      * Kelompok dokumen wajib sesuai tipe mitra. Setiap kelompok terpenuhi bila

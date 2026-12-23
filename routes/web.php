@@ -19,6 +19,7 @@ use App\Http\Controllers\ImpactFactorController;
 use App\Http\Controllers\InspectionResultController;
 use App\Http\Controllers\InspectorProfileController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\ReviewController;
@@ -36,6 +37,10 @@ Route::get('/', function () {
 
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifikasi/{notification}/baca', [NotificationController::class, 'read'])
+        ->whereNumber('notification')->name('notifications.read');
 
     Route::post('/daftar-pantau/notifikasi/{notification}/baca', [WatchlistController::class, 'readNotification'])
         ->whereNumber('notification')->name('watchlists.notifications.read');

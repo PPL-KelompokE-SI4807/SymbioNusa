@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
+use League\Flysystem\FilesystemException;
 use RuntimeException;
 use Throwable;
 
@@ -42,42 +42,26 @@ class PaymentService
 
             $path = null;
 
-            // Kunci dan baca ulang invoice di awal transaksi (urutan invoice -> payment) agar sinkron dengan alur void
-            $lockedInvoice = Invoice::query()
-                ->lockForUpdate()
-                ->findOrFail($invoice->getKey());
-
-            if ($lockedInvoice->status !== 'TERBIT') {
-                $message = $lockedInvoice->status === 'VOID'
-                    ? 'Invoice sudah dibatalkan (VOID) dan tidak dapat menerima bukti pembayaran.'
-                    : 'Invoice ini tidak berstatus TERBIT sehingga bukti pembayaran tidak dapat diunggah.';
-
-                throw ValidationException::withMessages([
-                    'invoice' => $message,
-                ]);
-            }
-
-            // Kunci bukti bayar terkait bila ada dan pastikan belum ada yang terverifikasi VALID
-            $existingPayments = $lockedInvoice->payments()
-                ->lockForUpdate()
-                ->get(['id_payment', 'status_verifikasi']);
-
-            $hasValidPayment = $existingPayments->contains(
-                fn (Payment $existing): bool => $existing->status_verifikasi === PaymentVerificationStatus::VALID
-            );
-
-            if ($hasValidPayment) {
-                throw ValidationException::withMessages([
-                    'invoice' => 'Invoice ini sudah memiliki bukti pembayaran yang terverifikasi valid.',
-                ]);
-            }
+            $lockedInvoice = $this->lockInvoiceForUpload($invoice);
 
             // Simpan berkas bukti transfer ke disk privat 'local' hanya setelah seluruh pemeriksaan status lolos
             $filename = Str::uuid().'-'.$file->hashName();
             $path = 'payments/'.$filename;
-            if (! $disk->putFileAs('payments', $file, $filename)) {
-                throw new InvalidArgumentException('Gagal menyimpan berkas bukti transfer.');
+
+            try {
+                $stored = $disk->putFileAs('payments', $file, $filename);
+            } catch (FilesystemException $exception) {
+                report($exception);
+                $stored = false;
             }
+
+            if (! $stored) {
+                throw ValidationException::withMessages([
+                    'bukti' => 'Bukti transfer gagal disimpan di server. Pilih ulang berkas dan coba lagi. Jika masih gagal, hubungi admin.',
+                ]);
+            }
+
+            $path = $stored;
 
             $rekeningAsal = trim(sprintf(
                 '%s %s a.n. %s',
@@ -96,26 +80,7 @@ class PaymentService
                 'invoices_id_invoice' => $lockedInvoice->id_invoice,
             ]);
 
-            // Kirim notifikasi ke Seller (pemilik invoice)
-            $sellerCompanyId = $lockedInvoice->purchaseOrder?->companies_id_seller;
-            if ($sellerCompanyId) {
-                $sellerUser = User::where('id_company', $sellerCompanyId)
-                    ->where('role', 'SELLER')
-                    ->first();
-
-                if ($sellerUser) {
-                    $this->notificationService->send(
-                        $sellerUser->id_user,
-                        'pembayaran.diunggah',
-                        [
-                            'pesan' => "Bukti pembayaran untuk Invoice {$lockedInvoice->nomor} telah diunggah oleh Buyer dan menunggu verifikasi.",
-                            'id_invoice' => $lockedInvoice->id_invoice,
-                            'id_payment' => $payment->id_payment,
-                            'nominal' => (float) $payment->nominal,
-                        ]
-                    );
-                }
-            }
+            $this->notifySellerOfUpload($lockedInvoice, $payment);
 
             return $payment;
         };
@@ -123,11 +88,76 @@ class PaymentService
         try {
             return DB::transaction($create, attempts: 3);
         } catch (Throwable $exception) {
-            if ($path !== null && ! $disk->delete($path)) {
-                throw new RuntimeException('Gagal membersihkan bukti transfer setelah transaksi gagal.', previous: $exception);
+            if ($path !== null) {
+                try {
+                    if (! $disk->delete($path)) {
+                        report(new RuntimeException('Gagal membersihkan bukti transfer setelah transaksi gagal.', previous: $exception));
+                    }
+                } catch (Throwable $cleanupFailure) {
+                    report($cleanupFailure);
+                }
             }
 
             throw $exception;
+        }
+    }
+
+    private function lockInvoiceForUpload(Invoice $invoice): Invoice
+    {
+        // Kunci dan baca ulang invoice di awal transaksi (urutan invoice -> payment) agar sinkron dengan alur void
+        $lockedInvoice = Invoice::query()
+            ->lockForUpdate()
+            ->findOrFail($invoice->getKey());
+
+        if ($lockedInvoice->status !== 'TERBIT') {
+            $message = $lockedInvoice->status === 'VOID'
+                ? 'Invoice sudah dibatalkan (VOID) dan tidak dapat menerima bukti pembayaran.'
+                : 'Invoice ini tidak berstatus TERBIT sehingga bukti pembayaran tidak dapat diunggah.';
+
+            throw ValidationException::withMessages([
+                'invoice' => $message,
+            ]);
+        }
+
+        // Kunci bukti bayar terkait bila ada dan pastikan belum ada yang terverifikasi VALID
+        $existingPayments = $lockedInvoice->payments()
+            ->lockForUpdate()
+            ->get(['id_payment', 'status_verifikasi']);
+
+        $hasValidPayment = $existingPayments->contains(
+            fn (Payment $existing): bool => $existing->status_verifikasi === PaymentVerificationStatus::VALID
+        );
+
+        if ($hasValidPayment) {
+            throw ValidationException::withMessages([
+                'invoice' => 'Invoice ini sudah memiliki bukti pembayaran yang terverifikasi valid.',
+            ]);
+        }
+
+        return $lockedInvoice;
+    }
+
+    private function notifySellerOfUpload(Invoice $lockedInvoice, Payment $payment): void
+    {
+        // Kirim notifikasi ke Seller (pemilik invoice)
+        $sellerCompanyId = $lockedInvoice->purchaseOrder?->companies_id_seller;
+        if ($sellerCompanyId) {
+            $sellerUser = User::where('id_company', $sellerCompanyId)
+                ->where('role', 'SELLER')
+                ->first();
+
+            if ($sellerUser) {
+                $this->notificationService->send(
+                    $sellerUser->id_user,
+                    'pembayaran.diunggah',
+                    [
+                        'pesan' => "Bukti pembayaran untuk Invoice {$lockedInvoice->nomor} telah diunggah oleh Buyer dan menunggu verifikasi.",
+                        'id_invoice' => $lockedInvoice->id_invoice,
+                        'id_payment' => $payment->id_payment,
+                        'nominal' => (float) $payment->nominal,
+                    ]
+                );
+            }
         }
     }
 

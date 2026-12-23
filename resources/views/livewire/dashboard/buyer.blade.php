@@ -78,13 +78,16 @@
                         <span x-show="current.jarak">Jarak · <b class="text-on-surface" x-text="current.jarak"></b></span>
                         <span>Seller · <b class="text-on-surface" x-text="current.seller"></b></span>
                     </p>
-                    <div class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Titik perjalanan">
-                        <template x-for="(m, i) in current.milestones" :key="i">
-                            <button type="button" class="ms-btn {{ $focusRing }}" :data-state="msState(i)" @click="pickMs(i)" :aria-pressed="(ms === i).toString()">
-                                <i aria-hidden="true"></i><span x-text="m.label"></span>
-                            </button>
-                        </template>
-                    </div>
+                    <fieldset class="m-0 min-w-0 border-0 p-0">
+                        <legend class="sr-only">Titik perjalanan</legend>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <template x-for="(m, i) in current.milestones" :key="i">
+                                <button type="button" class="ms-btn {{ $focusRing }}" :data-state="msState(i)" @click="pickMs(i)" :aria-pressed="(ms === i).toString()">
+                                    <i aria-hidden="true"></i><span x-text="m.label"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </fieldset>
                     <p x-show="ms !== null" x-cloak class="mt-2 rounded-md bg-surface-muted px-3 py-2 text-body-sm font-semibold" aria-live="polite"
                        x-text="ms === null ? '' : current.milestones[ms].label + ' · ' + (current.milestones[ms].time ?? 'waktu tidak tercatat di manifes')"></p>
                 </div>
