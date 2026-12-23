@@ -13,6 +13,7 @@ use App\Models\PurchaseOrder;
 use App\Models\RfqContract;
 use App\Services\Inspector\InspectionEvaluator;
 use App\Services\Notification\NotificationService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -179,12 +180,13 @@ class InspectionEvaluatorTest extends TestCase
         $this->assertSame('LULUS', $rows[1]['status']);
     }
 
-    public function test_label_kadar_air_bertanda_hubung_memakai_fallback_ambang_po_dan_gagal_bila_melewati_batas(): void
+    #[DataProvider('moistureParameterTypes')]
+    public function test_label_kadar_air_bertanda_hubung_memakai_fallback_ambang_po_dan_gagal_bila_melewati_batas(string $type): void
     {
         $category = new Category([
             'nama' => 'Serbuk Kayu',
             'spec_schema' => [
-                ['nama' => 'Kadar-Air', 'tipe' => 'number', 'satuan' => '%', 'wajib' => true],
+                ['nama' => 'Kadar-Air', 'tipe' => $type, 'satuan' => '%', 'wajib' => true],
             ],
         ]);
 
@@ -229,7 +231,7 @@ class InspectionEvaluatorTest extends TestCase
         $categoryExplicit = new Category([
             'nama' => 'Serbuk Kayu Ketat',
             'spec_schema' => [
-                ['nama' => 'Kadar-Air', 'tipe' => 'number', 'satuan' => '%', 'wajib' => true, 'maks' => 4.0],
+                ['nama' => 'Kadar-Air', 'tipe' => $type, 'satuan' => '%', 'wajib' => true, 'maks' => 4.0],
             ],
         ]);
         $listing->setRelation('category', $categoryExplicit);
@@ -238,6 +240,14 @@ class InspectionEvaluatorTest extends TestCase
         $this->assertCount(1, $explicitRows);
         $this->assertSame(4.0, $explicitRows[0]['maks']);
         $this->assertSame('GAGAL', $explicitRows[0]['status']);
+    }
+
+    public static function moistureParameterTypes(): array
+    {
+        return [
+            'angka' => ['number'],
+            'teks' => ['text'],
+        ];
     }
 
     public function test_skema_kategori_dengan_entri_non_array_dilewati_tanpa_type_error(): void

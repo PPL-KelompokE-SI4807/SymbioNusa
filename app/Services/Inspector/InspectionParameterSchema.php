@@ -152,17 +152,23 @@ class InspectionParameterSchema
 
         $min = isset($item['min']) && is_numeric($item['min']) ? (float) $item['min'] : null;
         $maks = isset($item['maks']) && is_numeric($item['maks']) ? (float) $item['maks'] : null;
+        $tipe = isset($item['tipe']) && is_string($item['tipe']) ? $item['tipe'] : 'text';
 
         if ($this->isMoistureParameterKey($key)) {
             $key = 'kadar_air';
             $min ??= 0.0;
             $maks ??= $maxMoisture;
+
+            if ($maks !== null) {
+                // Evaluator hanya menerapkan ambang pada parameter numerik.
+                $tipe = 'number';
+            }
         }
 
         return [
             'key' => $key,
             'nama' => $nama,
-            'tipe' => isset($item['tipe']) && is_string($item['tipe']) ? $item['tipe'] : 'text',
+            'tipe' => $tipe,
             'satuan' => isset($item['satuan']) && is_string($item['satuan']) ? $item['satuan'] : '',
             'wajib' => (bool) ($item['wajib'] ?? false),
             'pilihan' => isset($item['pilihan']) && is_array($item['pilihan'])
